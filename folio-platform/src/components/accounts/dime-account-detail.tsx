@@ -191,12 +191,12 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     })
   }
 
-  const SCAN_TYPE_OPTIONS: { id: ScanType; label: string; desc: string }[] = [
-    { id: 'balance_thb', label: 'Dime! Save', desc: 'Capture THB cash balance' },
-    { id: 'balance_usd', label: 'Dime! USD', desc: 'Capture USD holding balance' },
-    { id: 'balance_fcd', label: 'Dime! FCD', desc: 'Capture FCD balance (4.5% interest)' },
-    { id: 'holdings', label: 'Stock Holdings', desc: 'Capture portfolio positions' },
-    { id: 'transactions', label: 'Transactions', desc: 'Capture buy/sell history' },
+  const SCAN_TYPE_OPTIONS: { id: ScanType; label: string; desc: string; icon: string }[] = [
+    { id: 'balance_thb', label: 'Dime! Save', desc: 'Capture deposit/withdrawal transactions', icon: '฿' },
+    { id: 'balance_usd', label: 'Dime! USD', desc: 'Capture USD transactions', icon: '$' },
+    { id: 'balance_fcd', label: 'Dime! FCD', desc: 'Capture FCD transactions', icon: '$' },
+    { id: 'holdings', label: 'Stock Portfolio', desc: 'Capture current stock positions from screenshot', icon: '◈' },
+    { id: 'transactions', label: 'Stock Orders', desc: 'Capture buy/sell order history', icon: '↕' },
   ]
 
   const sections: { id: DimeSection; label: string }[] = [
@@ -246,17 +246,15 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
         <>
           {/* Cash Balances — vertical cards with edit button */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {[
-              (() => {
-                const usdAccount = dimeCashAccounts.find((a) => a.name === 'Dime! USD')
-                const fcdAccount = dimeCashAccounts.find((a) => a.name === 'Dime! FCD')
-                return [
-                  { key: 'save', label: 'Dime! Save', value: account.balance, initial: account.initialBalance, currency: 'THB', sub: 'THB savings account', badge: null },
-                  { key: 'usd', label: 'Dime! USD', value: usdAccount?.balance ?? null, initial: usdAccount ? usdAccount.balance : null, currency: 'USD', sub: 'USD holding account', badge: null },
-                  { key: 'fcd', label: 'Dime! FCD', value: fcdAccount?.balance ?? null, initial: fcdAccount ? fcdAccount.balance : null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
-                ]
-              })()
-            .map((item) => (
+            {(() => {
+              const usdAccount = dimeCashAccounts.find((a) => a.name === 'Dime! USD')
+              const fcdAccount = dimeCashAccounts.find((a) => a.name === 'Dime! FCD')
+              return [
+                { key: 'save', label: 'Dime! Save', value: account.balance, initial: account.initialBalance, currency: 'THB', sub: 'THB savings account', badge: null },
+                { key: 'usd', label: 'Dime! USD', value: usdAccount?.balance ?? null, initial: usdAccount ? usdAccount.balance : null, currency: 'USD', sub: 'USD holding account', badge: null },
+                { key: 'fcd', label: 'Dime! FCD', value: fcdAccount?.balance ?? null, initial: fcdAccount ? fcdAccount.balance : null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
+              ]
+            })().map((item) => (
               <div key={item.key} className="card" style={{ padding: '14px 16px' }}>
                 {editingBalance === item.key ? (
                   /* Edit mode */
@@ -481,6 +479,15 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                         cursor: 'pointer',
                       }}
                     >
+                      <div style={{
+                        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
+                        background: scanType === t.id ? 'var(--text)' : 'var(--section-bg)',
+                        color: scanType === t.id ? 'var(--bg)' : 'var(--text-muted)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        fontSize: 14, fontWeight: 500,
+                      }}>
+                        {t.icon}
+                      </div>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: 13, fontWeight: scanType === t.id ? 500 : 400, color: 'var(--text)' }}>{t.label}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{t.desc}</div>

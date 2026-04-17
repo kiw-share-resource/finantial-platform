@@ -81,23 +81,44 @@ export async function POST(request: NextRequest) {
     prompt = getBankPrompt()
   } else if (platformType === 'credit_card') {
     prompt = getCreditCardPrompt()
-  } else if (scanType === 'balance') {
-    prompt = `Extract the cash balance from this investment app screenshot. Return JSON:
-{
-  "cashBalances": [
-    { "currency": "THB" or "USD", "amount": number, "label": "description like THB Cash or USD Holding" }
-  ]
-}
-Only return valid JSON. No markdown, no explanation.`
-  } else if (scanType === 'holdings') {
-    prompt = getInvestmentPrompt()
-  } else if (scanType === 'transactions') {
-    prompt = `Extract all buy/sell transactions from this investment app screenshot. Return JSON:
+  } else if (scanType === 'balance' || scanType === 'balance_thb' || scanType === 'balance_usd' || scanType === 'balance_fcd') {
+    const currencyHint = scanType === 'balance_thb' ? 'THB' : 'USD'
+    prompt = `Extract all deposit and withdrawal transactions from this investment app screenshot. The currency is ${currencyHint}. Return JSON:
 {
   "transactions": [
     {
       "date": "YYYY-MM-DD",
-      "description": "BUY AAPL 10 shares" or "SELL MSFT 5 shares",
+      "description": "deposit description or withdrawal description",
+      "amount": number (positive for deposit/interest, negative for withdrawal),
+      "currency": "${currencyHint}"
+    }
+  ]
+}
+Only return valid JSON. No markdown, no explanation.`
+  } else if (scanType === 'holdings') {
+    prompt = `Extract all stock/ETF/fund holdings from this investment app screenshot. Return JSON:
+{
+  "holdings": [
+    {
+      "assetName": "full name",
+      "ticker": "AAPL",
+      "quantity": number,
+      "costBasis": total cost,
+      "currentValue": current market value,
+      "currency": "THB" or "USD",
+      "assetType": "stock" or "etf" or "mutual_fund",
+      "unrealizedPnL": profit/loss or null
+    }
+  ]
+}
+Only return valid JSON. No markdown, no explanation.`
+  } else if (scanType === 'transactions') {
+    prompt = `Extract all buy/sell stock order transactions from this investment app screenshot. Return JSON:
+{
+  "transactions": [
+    {
+      "date": "YYYY-MM-DD",
+      "description": "BUY AAPL 10 shares at $185.00" or "SELL MSFT 5 shares at $416.00",
       "amount": number (negative for buy, positive for sell),
       "currency": "THB" or "USD"
     }
@@ -108,8 +129,9 @@ Only return valid JSON. No markdown, no explanation.`
     prompt = getInvestmentPrompt()
   }
 
-  // Override platformType for transaction scan to route to transaction review
-  const effectivePlatformType = scanType === 'transactions' ? 'bank' as const : platformType
+  // Override platformType for transaction/balance scans to route to transaction review
+  const isTransactionScan = scanType === 'transactions' || scanType === 'balance' || scanType === 'balance_thb' || scanType === 'balance_usd' || scanType === 'balance_fcd'
+  const effectivePlatformType = isTransactionScan ? 'bank' as const : platformType
 
   // Use custom scanPrompt from DB if set
   const effectivePrompt = platform.scanPrompt && platform.scanPrompt.trim() !== ''
@@ -137,8 +159,8 @@ Only return valid JSON. No markdown, no explanation.`
     return NextResponse.json({ error: message }, { status: 500 })
   }
 
-  // Handle investment platform (holdings) — but not when scanType is 'transactions'
-  if (platformType === 'investment' && scanType !== 'transactions') {
+  // Handle investment platform (holdings) — but not when scanning transactions/balances
+  if (platformType === 'investment' && !isTransactionScan) {
     const existingHoldings = accountId
       ? []
       : await db.holding.findMany({
