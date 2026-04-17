@@ -36,19 +36,24 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const account = await db.account.create({
-    data: {
-      userId: session.user.id,
-      platformId,
-      name,
-      type,
-      ...(balance !== undefined && { balance }),
-      ...(currency !== undefined && { currency }),
-      ...(creditLimit !== undefined && { creditLimit }),
-      ...(dueDate !== undefined && { dueDate: new Date(dueDate) }),
-    },
-    include: { platform: true },
-  })
+  try {
+    const account = await db.account.create({
+      data: {
+        userId: session.user.id,
+        platformId,
+        name,
+        type,
+        ...(balance !== undefined && { balance }),
+        ...(currency !== undefined && { currency }),
+        ...(creditLimit !== undefined && { creditLimit }),
+        ...(dueDate !== undefined && { dueDate: new Date(dueDate) }),
+      },
+      include: { platform: true },
+    })
 
-  return NextResponse.json(account, { status: 201 })
+    return NextResponse.json(account, { status: 201 })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to create account'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
 }

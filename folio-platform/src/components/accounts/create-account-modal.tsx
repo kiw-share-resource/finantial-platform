@@ -55,6 +55,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
   const [name, setName] = useState('')
   const [creditLimit, setCreditLimit] = useState('')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     fetch('/api/platforms').then((r) => r.json()).then(setPlatforms)
@@ -75,21 +76,29 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
     if (!selectedPlatform || !name || !config) return
 
     setSaving(true)
-    const res = await fetch('/api/accounts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        platformId: selectedPlatform,
-        name,
-        type: config.accountType,
-        balance: 0,
-        creditLimit: creditLimit ? parseFloat(creditLimit) : undefined,
-      }),
-    })
+    setError('')
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platformId: selectedPlatform,
+          name,
+          type: config.accountType,
+          balance: 0,
+          creditLimit: creditLimit ? parseFloat(creditLimit) : undefined,
+        }),
+      })
 
-    if (res.ok) {
-      onCreated()
-      onClose()
+      if (res.ok) {
+        onCreated()
+        onClose()
+      } else {
+        const data = await res.json()
+        setError(data.error || 'Failed to create account')
+      }
+    } catch {
+      setError('Network error')
     }
     setSaving(false)
   }
@@ -270,6 +279,13 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
                 </div>
               )}
             </>
+          )}
+
+          {/* Error */}
+          {error && (
+            <div style={{ padding: '8px 12px', borderRadius: 8, background: 'var(--warning-bg)', fontSize: 12, color: 'var(--negative)' }}>
+              {error}
+            </div>
           )}
 
           {/* Actions */}
