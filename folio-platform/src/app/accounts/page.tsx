@@ -8,7 +8,8 @@ import { formatThb } from '@/lib/currency'
 interface Platform {
   id: string
   name: string
-  color: string
+  type: string
+  brandColor: string
 }
 
 interface Account {
@@ -48,10 +49,12 @@ export default function AccountsPage() {
 
   const bankAccounts = accounts.filter((a) => a.type === 'savings')
   const creditCards = accounts.filter((a) => a.type === 'credit_card')
+  const investmentAccounts = accounts.filter((a) => a.platform.type === 'investment')
 
   const totalCash = bankAccounts.reduce((sum, a) => sum + a.balance, 0)
+  const totalInvestment = investmentAccounts.reduce((sum, a) => sum + a.balance, 0)
   const totalCredit = creditCards.reduce((sum, a) => sum + a.balance, 0)
-  const totalCashAndCredit = totalCash + totalCredit
+  const totalAll = totalCash + totalInvestment + totalCredit
 
   if (loading) {
     return (
@@ -87,71 +90,29 @@ export default function AccountsPage() {
 
         {/* Summary card */}
         <div className="card">
-          <p className="label" style={{ marginBottom: '8px' }}>
-            Total Cash &amp; Credit
+          <p className="label" style={{ marginBottom: 8 }}>Total</p>
+          <p style={{ fontSize: 28, fontWeight: 300, color: 'var(--text)', margin: '0 0 12px', letterSpacing: '-0.5px' }}>
+            {formatThb(totalAll)}
           </p>
-          <p
-            style={{
-              fontSize: '28px',
-              fontWeight: 300,
-              color: 'var(--text)',
-              margin: '0 0 12px',
-              letterSpacing: '-0.5px',
-            }}
-          >
-            {formatThb(totalCashAndCredit)}
-          </p>
-
-          {/* Breakdown */}
-          <div style={{ display: 'flex', gap: '20px' }}>
-            <div>
-              <p
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 500,
-                  color: 'var(--text-muted)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                  margin: '0 0 2px',
-                }}
-              >
-                Cash
-              </p>
-              <p
-                style={{
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  color: 'var(--positive)',
-                  margin: 0,
-                }}
-              >
-                {formatThb(totalCash)}
-              </p>
-            </div>
-            <div>
-              <p
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 500,
-                  color: 'var(--text-muted)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.5px',
-                  margin: '0 0 2px',
-                }}
-              >
-                Credit Balance
-              </p>
-              <p
-                style={{
-                  fontSize: '14px',
-                  fontWeight: 500,
-                  color: 'var(--negative)',
-                  margin: 0,
-                }}
-              >
-                {formatThb(totalCredit)}
-              </p>
-            </div>
+          <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap' }}>
+            {totalCash > 0 && (
+              <div>
+                <p style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '0 0 2px' }}>Cash</p>
+                <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--positive)', margin: 0 }}>{formatThb(totalCash)}</p>
+              </div>
+            )}
+            {totalInvestment > 0 && (
+              <div>
+                <p style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '0 0 2px' }}>Investment</p>
+                <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--positive)', margin: 0 }}>{formatThb(totalInvestment)}</p>
+              </div>
+            )}
+            {totalCredit !== 0 && (
+              <div>
+                <p style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, margin: '0 0 2px' }}>Credit</p>
+                <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--negative)', margin: 0 }}>{formatThb(totalCredit)}</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -184,7 +145,7 @@ export default function AccountsPage() {
                 name={account.name}
                 balance={account.balance}
                 platformName={account.platform.name}
-                platformColor={account.platform.color}
+                platformColor={account.platform.brandColor}
                 type={account.type}
                 lastUpdated={account.lastUpdated}
                 creditLimit={account.creditLimit}
@@ -198,11 +159,9 @@ export default function AccountsPage() {
 
       {/* Credit Cards section */}
       {creditCards.length > 0 && (
-        <div style={{ marginBottom: '28px' }}>
-          <p className="label" style={{ marginBottom: '12px' }}>
-            Credit Cards
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ marginBottom: 28 }}>
+          <p className="label" style={{ marginBottom: 12 }}>Credit Cards</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {creditCards.map((account) => (
               <AccountCard
                 key={account.id}
@@ -210,11 +169,33 @@ export default function AccountsPage() {
                 name={account.name}
                 balance={account.balance}
                 platformName={account.platform.name}
-                platformColor={account.platform.color}
+                platformColor={account.platform.brandColor}
                 type={account.type}
                 lastUpdated={account.lastUpdated}
                 creditLimit={account.creditLimit}
                 dueDate={account.dueDate}
+                onDelete={handleDelete}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Investment Platforms section */}
+      {investmentAccounts.length > 0 && (
+        <div style={{ marginBottom: 28 }}>
+          <p className="label" style={{ marginBottom: 12 }}>Investment Platforms</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {investmentAccounts.map((account) => (
+              <AccountCard
+                key={account.id}
+                id={account.id}
+                name={account.name}
+                balance={account.balance}
+                platformName={account.platform.name}
+                platformColor={account.platform.brandColor}
+                type={account.type}
+                lastUpdated={account.lastUpdated}
                 onDelete={handleDelete}
               />
             ))}

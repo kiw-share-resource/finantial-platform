@@ -12,7 +12,8 @@ import { ReviewTransactions } from '@/components/upload/review-transactions'
 interface Platform {
   id: string
   name: string
-  color: string
+  type: string
+  brandColor: string
 }
 
 interface Transaction {
@@ -187,7 +188,7 @@ export default function AccountDetailPage() {
             width: 48,
             height: 48,
             borderRadius: '12px',
-            backgroundColor: account.platform.color,
+            backgroundColor: account.platform.brandColor,
             flexShrink: 0,
             display: 'flex',
             alignItems: 'center',
