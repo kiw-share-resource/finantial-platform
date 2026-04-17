@@ -14,11 +14,45 @@ interface CreateAccountModalProps {
   onCreated: () => void
 }
 
+// Platform determines everything
+const PLATFORM_CONFIG: Record<string, {
+  accountType: 'savings' | 'credit_card' | 'cash'
+  typeLabel: string
+  uploadFormat: string
+  namePlaceholder: string
+  description: string
+  showCreditLimit: boolean
+}> = {
+  bank: {
+    accountType: 'savings',
+    typeLabel: 'Savings Account',
+    uploadFormat: 'PDF Statement',
+    namePlaceholder: 'Savings',
+    description: 'Upload bank statement PDF to import transactions',
+    showCreditLimit: false,
+  },
+  credit_card: {
+    accountType: 'credit_card',
+    typeLabel: 'Credit Card',
+    uploadFormat: 'PDF Statement',
+    namePlaceholder: 'Credit Card',
+    description: 'Upload credit card statement PDF to import transactions',
+    showCreditLimit: true,
+  },
+  investment: {
+    accountType: 'cash',
+    typeLabel: 'Investment Account',
+    uploadFormat: 'Screenshot',
+    namePlaceholder: 'Portfolio',
+    description: 'Capture screenshots from the app to import holdings',
+    showCreditLimit: false,
+  },
+}
+
 export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalProps) {
   const [platforms, setPlatforms] = useState<Platform[]>([])
   const [selectedPlatform, setSelectedPlatform] = useState('')
   const [name, setName] = useState('')
-  const [type, setType] = useState<'savings' | 'credit_card' | 'cash'>('savings')
   const [creditLimit, setCreditLimit] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -27,19 +61,18 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
   }, [])
 
   const selectedPlatformData = platforms.find((p) => p.id === selectedPlatform)
+  const config = selectedPlatformData ? PLATFORM_CONFIG[selectedPlatformData.type] : null
 
-  // Auto-set type based on platform
+  // Auto-fill name when platform changes
   useEffect(() => {
-    if (selectedPlatformData) {
-      if (selectedPlatformData.type === 'credit_card') setType('credit_card')
-      else if (selectedPlatformData.type === 'investment') setType('cash')
-      else setType('savings')
+    if (selectedPlatformData && config) {
+      setName(`${selectedPlatformData.name} ${config.namePlaceholder}`)
     }
-  }, [selectedPlatformData])
+  }, [selectedPlatformData, config])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!selectedPlatform || !name) return
+    if (!selectedPlatform || !name || !config) return
 
     setSaving(true)
     const res = await fetch('/api/accounts', {
@@ -48,7 +81,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
       body: JSON.stringify({
         platformId: selectedPlatform,
         name,
-        type,
+        type: config.accountType,
         balance: 0,
         creditLimit: creditLimit ? parseFloat(creditLimit) : undefined,
       }),
@@ -87,7 +120,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
     >
       <div
         className="card"
-        style={{ width: 400, maxWidth: '90vw' }}
+        style={{ width: 420, maxWidth: '90vw' }}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 style={{ fontSize: 16, fontWeight: 500, color: 'var(--text)', margin: '0 0 20px' }}>
@@ -95,101 +128,127 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
         </h2>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Platform */}
+          {/* Platform Selection */}
           <div>
-            <label className="label" style={{ display: 'block', marginBottom: 6 }}>Platform</label>
+            <label className="label" style={{ display: 'block', marginBottom: 8 }}>Select Platform</label>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {platforms.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedPlatform(p.id)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 14px',
-                    borderRadius: 8,
-                    border: selectedPlatform === p.id ? '2px solid var(--text)' : '1px solid var(--border)',
-                    background: selectedPlatform === p.id ? 'var(--section-bg)' : 'var(--card)',
-                    cursor: 'pointer',
-                    fontSize: 13,
-                    color: 'var(--text)',
-                  }}
-                >
-                  <div
+              {platforms.map((p) => {
+                const pConfig = PLATFORM_CONFIG[p.type]
+                const isSelected = selectedPlatform === p.id
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPlatform(p.id)}
                     style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: 6,
-                      background: p.brandColor,
                       display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: '#fff',
+                      gap: 6,
+                      padding: '12px 16px',
+                      borderRadius: 10,
+                      border: isSelected ? '2px solid var(--text)' : '1px solid var(--border)',
+                      background: isSelected ? 'var(--section-bg)' : 'var(--card)',
+                      cursor: 'pointer',
+                      minWidth: 72,
                     }}
                   >
-                    {p.name.charAt(0)}
-                  </div>
-                  {p.name}
-                </button>
-              ))}
+                    <div
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 8,
+                        background: p.brandColor,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: p.name.length <= 3 ? 11 : 9,
+                        fontWeight: 700,
+                        color: '#fff',
+                      }}
+                    >
+                      {p.name.length <= 4 ? p.name : p.name.slice(0, 4)}
+                    </div>
+                    <span style={{ fontSize: 11, color: 'var(--text)', fontWeight: isSelected ? 500 : 400 }}>
+                      {p.name}
+                    </span>
+                    <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>
+                      {pConfig?.typeLabel}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          {/* Account Name */}
-          <div>
-            <label className="label" style={{ display: 'block', marginBottom: 6 }}>Account Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={selectedPlatformData ? `${selectedPlatformData.name} Savings` : 'e.g., SCB Savings'}
-              style={inputStyle}
-              required
-            />
-          </div>
+          {/* Platform-specific info */}
+          {config && selectedPlatformData && (
+            <>
+              {/* Auto-detected info */}
+              <div
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  background: 'var(--section-bg)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Type</span>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: '2px 10px',
+                      borderRadius: 10,
+                      background: config.accountType === 'credit_card' ? 'var(--warning-bg)' : 'var(--card)',
+                      color: config.accountType === 'credit_card' ? 'var(--negative)' : 'var(--text)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    {config.typeLabel}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Upload format</span>
+                  <span style={{ fontSize: 11, color: 'var(--text)' }}>{config.uploadFormat}</span>
+                </div>
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '4px 0 0', lineHeight: 1.4 }}>
+                  {config.description}
+                </p>
+              </div>
 
-          {/* Account Type */}
-          <div>
-            <label className="label" style={{ display: 'block', marginBottom: 6 }}>Type</label>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {[
-                { id: 'savings' as const, label: 'Savings' },
-                { id: 'credit_card' as const, label: 'Credit Card' },
-                { id: 'cash' as const, label: 'Cash' },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setType(t.id)}
-                  className={`pill ${type === t.id ? 'pill-active' : 'pill-inactive'}`}
-                  style={{ border: 'none', cursor: 'pointer' }}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
+              {/* Account Name */}
+              <div>
+                <label className="label" style={{ display: 'block', marginBottom: 6 }}>Account Name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  style={inputStyle}
+                  required
+                />
+              </div>
 
-          {/* Credit Limit (only for credit cards) */}
-          {type === 'credit_card' && (
-            <div>
-              <label className="label" style={{ display: 'block', marginBottom: 6 }}>Credit Limit</label>
-              <input
-                type="number"
-                value={creditLimit}
-                onChange={(e) => setCreditLimit(e.target.value)}
-                placeholder="150000"
-                style={inputStyle}
-              />
-            </div>
+              {/* Credit Limit (credit cards only) */}
+              {config.showCreditLimit && (
+                <div>
+                  <label className="label" style={{ display: 'block', marginBottom: 6 }}>Credit Limit</label>
+                  <input
+                    type="number"
+                    value={creditLimit}
+                    onChange={(e) => setCreditLimit(e.target.value)}
+                    placeholder="e.g., 150000"
+                    style={inputStyle}
+                  />
+                </div>
+              )}
+            </>
           )}
 
           {/* Actions */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
             <button
               type="button"
               onClick={onClose}
