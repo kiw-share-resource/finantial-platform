@@ -52,6 +52,38 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Once confirmed, switch to running mode — balance only changes via transactions
   const isInitialMode = account.initialBalance === null || account.initialBalance === 0
 
+  // Manual stock entry
+  const [showAddStock, setShowAddStock] = useState(false)
+  const [stockForm, setStockForm] = useState({ ticker: '', name: '', quantity: '', costBasis: '', currency: 'USD', assetType: 'stock' })
+  const [addingStock, setAddingStock] = useState(false)
+
+  async function handleAddStockManual() {
+    if (!stockForm.ticker || !stockForm.quantity || !stockForm.costBasis) return
+    setAddingStock(true)
+    await fetch('/api/holdings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        platformId: account.platform.id,
+        holdings: [{
+          assetName: stockForm.name || stockForm.ticker,
+          ticker: stockForm.ticker.toUpperCase(),
+          quantity: parseFloat(stockForm.quantity),
+          costBasis: parseFloat(stockForm.costBasis),
+          currentValue: parseFloat(stockForm.costBasis),
+          currency: stockForm.currency,
+          assetType: stockForm.assetType,
+          unrealizedPnL: 0,
+        }],
+        cashBalances: [],
+      }),
+    })
+    setAddingStock(false)
+    setStockForm({ ticker: '', name: '', quantity: '', costBasis: '', currency: 'USD', assetType: 'stock' })
+    setShowAddStock(false)
+    reloadHoldings()
+  }
+
   // Inline balance editing
   const [editingBalance, setEditingBalance] = useState<string | null>(null) // 'save' | 'usd' | 'fcd'
   const [editValue, setEditValue] = useState('')
@@ -455,31 +487,148 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
             </div>
           )}
 
-          {/* Initial Mode: Confirm button to lock balances */}
+          {/* Initial Mode: Add stocks manually + confirm */}
           {isInitialMode && (
-            <div className="card" style={{ padding: 16, textAlign: 'center', borderLeft: '3px solid var(--positive)' }}>
-              <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 8px' }}>
-                Set all initial balances above, then confirm to lock them.
-              </p>
-              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-                After confirming, balances can only be updated by uploading transaction screenshots.
-              </p>
-              <button
-                onClick={async () => {
-                  // Lock: set initialBalance = current balance
-                  await fetch(`/api/accounts/${account.id}`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ initialBalance: account.balance || 0.01 }),
-                  })
-                  onReload()
-                }}
-                className="pill pill-active"
-                style={{ border: 'none', cursor: 'pointer', padding: '8px 24px' }}
-              >
-                Confirm Initial Setup
-              </button>
-            </div>
+            <>
+              {/* Add Stock Manually */}
+              <div className="card" style={{ padding: 16 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: showAddStock ? 14 : 0 }}>
+                  <p className="label" style={{ margin: 0 }}>Initial Stock Holdings</p>
+                  {!showAddStock && (
+                    <button
+                      onClick={() => setShowAddStock(true)}
+                      style={{ fontSize: 12, color: 'var(--text)', background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 12px', cursor: 'pointer' }}
+                    >
+                      + Add Stock
+                    </button>
+                  )}
+                </div>
+
+                {showAddStock && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {/* Row 1: Ticker + Name */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
+                      <div>
+                        <label style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Ticker</label>
+                        <input
+                          type="text" value={stockForm.ticker} placeholder="AAPL"
+                          onChange={(e) => setStockForm({ ...stockForm, ticker: e.target.value })}
+                          style={{ width: '100%', padding: '6px 10px', fontSize: 13, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', outline: 'none', textTransform: 'uppercase' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Name (optional)</label>
+                        <input
+                          type="text" value={stockForm.name} placeholder="Apple Inc"
+                          onChange={(e) => setStockForm({ ...stockForm, name: e.target.value })}
+                          style={{ width: '100%', padding: '6px 10px', fontSize: 13, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', outline: 'none' }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 2: Quantity + Cost Basis */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <label style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Quantity (shares)</label>
+                        <input
+                          type="number" step="0.01" value={stockForm.quantity} placeholder="10"
+                          onChange={(e) => setStockForm({ ...stockForm, quantity: e.target.value })}
+                          style={{ width: '100%', padding: '6px 10px', fontSize: 13, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', outline: 'none' }}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Total Cost</label>
+                        <input
+                          type="number" step="0.01" value={stockForm.costBasis} placeholder="1850.00"
+                          onChange={(e) => setStockForm({ ...stockForm, costBasis: e.target.value })}
+                          style={{ width: '100%', padding: '6px 10px', fontSize: 13, borderRadius: 6, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', outline: 'none' }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 3: Currency + Type */}
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                      <div>
+                        <label style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Currency</label>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {['THB', 'USD'].map((c) => (
+                            <button key={c} type="button" onClick={() => setStockForm({ ...stockForm, currency: c })}
+                              className={`pill ${stockForm.currency === c ? 'pill-active' : 'pill-inactive'}`}
+                              style={{ border: 'none', cursor: 'pointer', fontSize: 11, padding: '3px 10px' }}>
+                              {c}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label style={{ fontSize: 10, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Type</label>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {[{ id: 'stock', label: 'Stock' }, { id: 'etf', label: 'ETF' }, { id: 'mutual_fund', label: 'Fund' }].map((t) => (
+                            <button key={t.id} type="button" onClick={() => setStockForm({ ...stockForm, assetType: t.id })}
+                              className={`pill ${stockForm.assetType === t.id ? 'pill-active' : 'pill-inactive'}`}
+                              style={{ border: 'none', cursor: 'pointer', fontSize: 11, padding: '3px 10px' }}>
+                              {t.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                      <button onClick={() => setShowAddStock(false)} style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
+                      <button
+                        onClick={handleAddStockManual}
+                        disabled={!stockForm.ticker || !stockForm.quantity || !stockForm.costBasis || addingStock}
+                        className="pill pill-active"
+                        style={{ border: 'none', cursor: 'pointer', fontSize: 12, padding: '6px 16px', opacity: (!stockForm.ticker || !stockForm.quantity || !stockForm.costBasis || addingStock) ? 0.5 : 1 }}
+                      >
+                        {addingStock ? 'Adding...' : `Add ${stockForm.ticker.toUpperCase() || 'Stock'}`}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Show existing holdings added during setup */}
+                {holdings.length > 0 && (
+                  <div style={{ marginTop: showAddStock ? 14 : 10 }}>
+                    {holdings.map((h, i) => (
+                      <div key={h.id} style={{ display: 'flex', alignItems: 'center', padding: '8px 0', borderTop: i > 0 ? '1px solid var(--border)' : 'none', gap: 10 }}>
+                        <div style={{ flex: 1 }}>
+                          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</span>
+                          <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 8 }}>{h.quantity} shares · {h.currency}</span>
+                        </div>
+                        <span style={{ fontSize: 12, color: 'var(--text)' }}>{formatCurrency(h.costBasis, h.currency)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Confirm Initial Setup */}
+              <div className="card" style={{ padding: 16, textAlign: 'center', borderLeft: '3px solid var(--positive)' }}>
+                <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 8px' }}>
+                  All balances and stocks set? Confirm to lock initial values.
+                </p>
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                  After confirming, everything updates only via transaction screenshots.
+                </p>
+                <button
+                  onClick={async () => {
+                    await fetch(`/api/accounts/${account.id}`, {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ initialBalance: account.balance || 0.01 }),
+                    })
+                    onReload()
+                  }}
+                  className="pill pill-active"
+                  style={{ border: 'none', cursor: 'pointer', padding: '8px 24px' }}
+                >
+                  Confirm Initial Setup
+                </button>
+              </div>
+            </>
           )}
 
           {/* Running Mode: Upload button */}
