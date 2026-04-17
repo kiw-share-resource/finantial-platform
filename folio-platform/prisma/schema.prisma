@@ -45,12 +45,13 @@ model Platform {
 }
 
 model Account {
-  id           String    @id @default(cuid())
-  userId       String
-  platformId   String
-  name         String
-  type         String
-  balance      Float     @default(0)
+  id            String    @id @default(cuid())
+  userId        String
+  platformId    String
+  name          String
+  type          String
+  accountNumber String?
+  balance       Float     @default(0)
   currency     String    @default("THB")
   creditLimit  Float?
   dueDate      DateTime?

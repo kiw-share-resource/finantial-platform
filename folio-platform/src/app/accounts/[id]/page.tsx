@@ -37,6 +37,7 @@ interface Account {
   type: string
   currency: string
   lastUpdated: string | null
+  accountNumber: string | null
   creditLimit: number | null
   dueDate: string | null
   minPayment: number | null
@@ -75,6 +76,137 @@ function groupByMonth(transactions: Transaction[]): Record<string, { income: num
   return months
 }
 
+function buildCalendarData(transactions: Transaction[]) {
+  const daily: Record<string, { total: number; txns: Transaction[] }> = {}
+  for (const txn of transactions) {
+    const key = new Date(txn.date).toISOString().split('T')[0]
+    if (!daily[key]) daily[key] = { total: 0, txns: [] }
+    if (txn.amount < 0) daily[key].total += Math.abs(txn.amount)
+    daily[key].txns.push(txn)
+  }
+  return daily
+}
+
+function getCalendarWeeks(year: number, month: number) {
+  const firstDay = new Date(year, month, 1)
+  const lastDay = new Date(year, month + 1, 0)
+  const weeks: (Date | null)[][] = []
+  let week: (Date | null)[] = []
+
+  // Pad start
+  const startDow = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1 // Mon=0
+  for (let i = 0; i < startDow; i++) week.push(null)
+
+  for (let d = 1; d <= lastDay.getDate(); d++) {
+    week.push(new Date(year, month, d))
+    if (week.length === 7) { weeks.push(week); week = [] }
+  }
+  if (week.length > 0) {
+    while (week.length < 7) week.push(null)
+    weeks.push(week)
+  }
+  return weeks
+}
+
+const HEAT_COLORS = ['var(--section-bg)', '#EDE0D4', '#D4A898', '#C4786A', '#8B4438']
+
+function getHeatColor(amount: number, max: number): string {
+  if (amount === 0) return HEAT_COLORS[0]
+  const ratio = amount / max
+  if (ratio < 0.25) return HEAT_COLORS[1]
+  if (ratio < 0.5) return HEAT_COLORS[2]
+  if (ratio < 0.75) return HEAT_COLORS[3]
+  return HEAT_COLORS[4]
+}
+
+function SpendingCalendar({ transactions, onDayClick }: { transactions: Transaction[]; onDayClick: (date: string, txns: Transaction[]) => void }) {
+  const daily = buildCalendarData(transactions)
+  const maxSpend = Math.max(...Object.values(daily).map((d) => d.total), 1)
+
+  // Determine which month to show (latest transaction or current)
+  const latestDate = transactions.length > 0
+    ? new Date(transactions[0].date)
+    : new Date()
+  const [viewYear, setViewYear] = useState(latestDate.getFullYear())
+  const [viewMonth, setViewMonth] = useState(latestDate.getMonth())
+
+  const weeks = getCalendarWeeks(viewYear, viewMonth)
+  const monthLabel = new Date(viewYear, viewMonth).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+
+  function prevMonth() {
+    if (viewMonth === 0) { setViewMonth(11); setViewYear(viewYear - 1) }
+    else setViewMonth(viewMonth - 1)
+  }
+  function nextMonth() {
+    if (viewMonth === 11) { setViewMonth(0); setViewYear(viewYear + 1) }
+    else setViewMonth(viewMonth + 1)
+  }
+
+  return (
+    <div>
+      {/* Month nav */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <button onClick={prevMonth} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: 14 }}>‹</button>
+        <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{monthLabel}</span>
+        <button onClick={nextMonth} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: 14 }}>›</button>
+      </div>
+
+      {/* Day headers */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3, marginBottom: 3 }}>
+        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+          <div key={d} style={{ fontSize: 9, color: 'var(--text-muted)', textAlign: 'center', padding: 2 }}>{d}</div>
+        ))}
+      </div>
+
+      {/* Calendar grid */}
+      {weeks.map((week, wi) => (
+        <div key={wi} style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3, marginBottom: 3 }}>
+          {week.map((day, di) => {
+            if (!day) return <div key={di} />
+            const key = day.toISOString().split('T')[0]
+            const data = daily[key]
+            const spend = data?.total ?? 0
+            const color = getHeatColor(spend, maxSpend)
+            const isToday = key === new Date().toISOString().split('T')[0]
+
+            return (
+              <button
+                key={di}
+                onClick={() => data && onDayClick(key, data.txns)}
+                style={{
+                  aspectRatio: '1',
+                  borderRadius: 4,
+                  background: color,
+                  border: isToday ? '1.5px solid var(--text)' : 'none',
+                  cursor: data ? 'pointer' : 'default',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 9,
+                  color: spend > maxSpend * 0.5 ? '#FAF8F5' : 'var(--text-muted)',
+                  fontWeight: isToday ? 600 : 400,
+                }}
+                title={spend > 0 ? `${formatThb(spend)} spent` : ''}
+              >
+                {day.getDate()}
+              </button>
+            )
+          })}
+        </div>
+      ))}
+
+      {/* Legend */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 3, justifyContent: 'center', marginTop: 8 }}>
+        <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>Less</span>
+        {HEAT_COLORS.map((c, i) => (
+          <div key={i} style={{ width: 10, height: 10, borderRadius: 2, background: c, border: i === 0 ? '1px solid var(--border)' : 'none' }} />
+        ))}
+        <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>More</span>
+      </div>
+    </div>
+  )
+}
+
 // ── Main Component ───────────────────────────────────────
 
 export default function AccountDetailPage() {
@@ -83,6 +215,7 @@ export default function AccountDetailPage() {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<Tab>('overview')
   const [filter, setFilter] = useState<Filter>('all')
+  const [selectedDay, setSelectedDay] = useState<{ date: string; txns: Transaction[] } | null>(null)
 
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'upload' | 'scanning' | 'review'>('idle')
@@ -216,6 +349,7 @@ export default function AccountDetailPage() {
           </div>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
             {account.platform.name}
+            {account.accountNumber && ` · ${account.accountNumber}`}
             {account.lastUpdated && ` · Updated ${new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
           </p>
         </div>
@@ -314,6 +448,61 @@ export default function AccountDetailPage() {
                 <span style={{ fontSize: 10, color: 'var(--positive)' }}>● Income</span>
                 <span style={{ fontSize: 10, color: 'var(--negative)' }}>● Expense</span>
               </div>
+            </div>
+          )}
+
+          {/* Spending Calendar */}
+          {account.transactions.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: selectedDay ? '1fr 1fr' : '1fr', gap: 10, marginBottom: 20 }}>
+              <div className="card" style={{ padding: 16 }}>
+                <p className="label" style={{ marginBottom: 10 }}>Spending Calendar</p>
+                <SpendingCalendar
+                  transactions={account.transactions}
+                  onDayClick={(date, txns) => setSelectedDay({ date, txns })}
+                />
+              </div>
+
+              {/* Day detail panel */}
+              {selectedDay && (
+                <div className="card" style={{ padding: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <div>
+                      <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', margin: 0 }}>
+                        {new Date(selectedDay.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
+                      </p>
+                      <p style={{ fontSize: 18, fontWeight: 300, color: 'var(--negative)', margin: '4px 0 0' }}>
+                        {formatThb(selectedDay.txns.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0))} spent
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setSelectedDay(null)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--text-muted)' }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                    {selectedDay.txns.map((txn) => (
+                      <div key={txn.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
+                        <div style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                          <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {txn.description}
+                          </p>
+                          {txn.category && (
+                            <span style={{ fontSize: 9, color: 'var(--text-muted)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>
+                              {txn.category}
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: 12, fontWeight: 500, color: txn.amount >= 0 ? 'var(--positive)' : 'var(--negative)', flexShrink: 0 }}>
+                          {txn.amount >= 0 ? '+' : ''}{formatThb(txn.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

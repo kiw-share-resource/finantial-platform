@@ -53,6 +53,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
   const [platforms, setPlatforms] = useState<Platform[]>([])
   const [selectedPlatform, setSelectedPlatform] = useState('')
   const [name, setName] = useState('')
+  const [accountNumber, setAccountNumber] = useState('')
   const [initialBalance, setInitialBalance] = useState('')
   const [creditLimit, setCreditLimit] = useState('')
   const [saving, setSaving] = useState(false)
@@ -64,6 +65,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
 
   const selectedPlatformData = platforms.find((p) => p.id === selectedPlatform)
   const config = selectedPlatformData ? PLATFORM_CONFIG[selectedPlatformData.type] : null
+  const isCreditCard = config?.accountType === 'credit_card'
 
   // Auto-fill name when platform changes
   useEffect(() => {
@@ -86,6 +88,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
           platformId: selectedPlatform,
           name,
           type: config.accountType,
+          accountNumber: accountNumber || undefined,
           balance: initialBalance ? parseFloat(initialBalance) : 0,
           creditLimit: creditLimit ? parseFloat(creditLimit) : undefined,
         }),
@@ -265,6 +268,22 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
                   required
                 />
               </div>
+
+              {/* Account Number (savings and credit cards) */}
+              {config.accountType !== 'cash' && (
+                <div>
+                  <label className="label" style={{ display: 'block', marginBottom: 6 }}>
+                    {isCreditCard ? 'Card Number (last 4 digits)' : 'Account Number'}
+                  </label>
+                  <input
+                    type="text"
+                    value={accountNumber}
+                    onChange={(e) => setAccountNumber(e.target.value)}
+                    placeholder={isCreditCard ? 'e.g., 8834' : 'e.g., xxx-x-x4521'}
+                    style={inputStyle}
+                  />
+                </div>
+              )}
 
               {/* Initial Balance (savings and investment accounts) */}
               {!config.showCreditLimit && (

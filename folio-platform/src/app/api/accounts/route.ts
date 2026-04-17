@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json()
-  const { platformId, name, type, balance, currency, creditLimit, dueDate } = body
+  const { platformId, name, type, balance, currency, creditLimit, dueDate, accountNumber } = body
 
   if (!platformId || !name || !type) {
     return NextResponse.json(
@@ -43,7 +43,8 @@ export async function POST(request: NextRequest) {
         platformId,
         name,
         type,
-        ...(balance !== undefined && { balance }),
+        ...(accountNumber && { accountNumber }),
+      ...(balance !== undefined && { balance }),
         ...(currency !== undefined && { currency }),
         ...(creditLimit !== undefined && { creditLimit }),
         ...(dueDate !== undefined && { dueDate: new Date(dueDate) }),
