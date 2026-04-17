@@ -125,14 +125,14 @@ export function AccountCard({
           transition: 'border-color 0.15s ease',
         }}
       >
-        {/* Top row: badge + name + balance */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {/* Top row: badge + name + type + balance */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {/* Platform badge */}
           <div
             style={{
-              width: 40,
-              height: 40,
-              borderRadius: '10px',
+              width: 42,
+              height: 42,
+              borderRadius: 10,
               backgroundColor: platformColor,
               flexShrink: 0,
               display: 'flex',
@@ -142,56 +142,75 @@ export function AccountCard({
           >
             <span
               style={{
-                fontSize: '13px',
+                fontSize: platformName.length <= 3 ? 13 : 10,
                 fontWeight: 700,
                 color: '#fff',
                 lineHeight: 1,
               }}
             >
-              {platformName.charAt(0).toUpperCase()}
+              {platformName.length <= 4 ? platformName : platformName.slice(0, 4)}
             </span>
           </div>
 
-          {/* Name + last updated */}
+          {/* Name + type + last updated */}
           <div style={{ flex: 1, minWidth: 0 }}>
-            <p
-              style={{
-                fontSize: '14px',
-                fontWeight: 500,
-                color: 'var(--text)',
-                margin: 0,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
-            >
-              {name}
-            </p>
-            {formattedDate && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <p
                 style={{
-                  fontSize: '11px',
-                  color: 'var(--text-muted)',
-                  margin: '2px 0 0',
+                  fontSize: 14,
+                  fontWeight: 500,
+                  color: 'var(--text)',
+                  margin: 0,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
-                Updated {formattedDate}
+                {name}
               </p>
-            )}
+              <span
+                style={{
+                  fontSize: 10,
+                  color: isCreditCard ? 'var(--negative)' : 'var(--text-muted)',
+                  background: isCreditCard ? 'var(--warning-bg)' : 'var(--section-bg)',
+                  padding: '1px 8px',
+                  borderRadius: 10,
+                  flexShrink: 0,
+                }}
+              >
+                {isCreditCard ? 'Credit' : type === 'cash' ? 'Cash' : 'Savings'}
+              </span>
+            </div>
+            <p
+              style={{
+                fontSize: 11,
+                color: 'var(--text-muted)',
+                margin: '3px 0 0',
+              }}
+            >
+              {platformName}
+              {formattedDate && ` · Updated ${formattedDate}`}
+            </p>
           </div>
 
           {/* Balance */}
-          <p
-            style={{
-              fontSize: '15px',
-              fontWeight: 500,
-              color: 'var(--text)',
-              margin: 0,
-              flexShrink: 0,
-            }}
-          >
-            {formatThb(balance)}
-          </p>
+          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+            <p
+              style={{
+                fontSize: 16,
+                fontWeight: 400,
+                color: balance < 0 ? 'var(--negative)' : 'var(--text)',
+                margin: 0,
+              }}
+            >
+              {formatThb(balance)}
+            </p>
+            {isCreditCard && creditLimit && (
+              <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                Limit: {formatThb(creditLimit)}
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Credit card extras */}
