@@ -90,6 +90,9 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
   // Initial mode: account hasn't been confirmed yet — user is setting up balances
   // Once confirmed, switch to running mode — balance only changes via transactions
+  // Sub-balances stored in account JSON
+  const subBalances = (account.subBalances || {}) as Record<string, number>
+
   // Initial mode: still setting up if ANY balance is not set (Save, USD, or FCD)
   const saveNotSet = account.initialBalance === null || account.initialBalance === 0
   const isInitialMode = saveNotSet || !subBalances.usd || !subBalances.fcd
@@ -159,9 +162,6 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     setFilePreviews(urls)
     return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
   }, [uploadFiles])
-
-  // Sub-balances stored in account JSON
-  const subBalances = (account.subBalances || {}) as Record<string, number>
 
   // Computed values
   const thbHoldings = holdings.filter((h) => h.currency === 'THB')
