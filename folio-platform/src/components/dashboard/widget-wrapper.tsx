@@ -15,43 +15,44 @@ export function WidgetWrapper({ id, title, size, alwaysOn, onHide, children }: W
   const [hovered, setHovered] = useState(false)
   const [expanded, setExpanded] = useState(false)
 
-  const colSpan = expanded || size === 'full' ? 'col-span-2' : 'col-span-1'
-
   return (
     <div
-      className={`card relative ${colSpan}`}
+      className="card"
+      style={{
+        position: 'relative',
+        gridColumn: expanded || size === 'full' ? 'span 2' : 'span 1',
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
       {hovered && (
         <div
-          className="absolute top-2 right-2 flex items-center gap-1 z-10"
-          style={{ opacity: hovered ? 1 : 0, transition: 'opacity 0.15s' }}
+          style={{
+            position: 'absolute',
+            top: 8,
+            right: 8,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            zIndex: 10,
+          }}
         >
-          {/* Drag handle */}
           <button
-            className="label cursor-grab px-1 py-0.5 rounded"
-            style={{ color: 'var(--text-muted)', background: 'var(--bg)', border: '1px solid var(--border)' }}
+            style={{ padding: '2px 6px', borderRadius: 4, fontSize: 12, cursor: 'grab', color: 'var(--text-muted)', background: 'var(--bg)', border: '1px solid var(--border)' }}
             title="Drag to reorder"
           >
             ⠿
           </button>
-
-          {/* Expand / collapse */}
           <button
-            className="label px-1 py-0.5 rounded"
-            style={{ color: 'var(--text-muted)', background: 'var(--bg)', border: '1px solid var(--border)' }}
+            style={{ padding: '2px 6px', borderRadius: 4, fontSize: 12, cursor: 'pointer', color: 'var(--text-muted)', background: 'var(--bg)', border: '1px solid var(--border)' }}
             onClick={() => setExpanded((prev) => !prev)}
             title={expanded ? 'Collapse' : 'Expand'}
           >
             ⤢
           </button>
-
-          {/* Hide */}
           {!alwaysOn && (
             <button
-              className="label px-1 py-0.5 rounded"
-              style={{ color: 'var(--negative)', background: 'var(--bg)', border: '1px solid var(--border)' }}
+              style={{ padding: '2px 6px', borderRadius: 4, fontSize: 12, cursor: 'pointer', color: 'var(--negative)', background: 'var(--bg)', border: '1px solid var(--border)' }}
               onClick={() => onHide(id)}
               title="Hide widget"
             >

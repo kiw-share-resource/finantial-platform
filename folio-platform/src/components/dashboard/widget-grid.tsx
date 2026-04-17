@@ -56,14 +56,24 @@ export function WidgetGrid({ configs, onConfigChange, children }: WidgetGridProp
 
   return (
     <div className="relative">
-      <div className="grid grid-cols-2 gap-2.5">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
         {children({ isEnabled, onHide })}
       </div>
 
       {undoEntry && (
         <div
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm"
           style={{
+            position: 'fixed',
+            bottom: 24,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 50,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            padding: '10px 16px',
+            borderRadius: 8,
+            fontSize: 14,
             background: '#2A2520',
             color: '#FAF8F5',
             boxShadow: '0 4px 20px rgba(0,0,0,0.35)',

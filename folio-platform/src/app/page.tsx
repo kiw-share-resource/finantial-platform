@@ -105,16 +105,15 @@ export default function DashboardPage() {
   const getDefinition = (id: string) => WIDGET_DEFINITIONS.find((d) => d.id === id)
 
   return (
-    <div className="flex flex-col gap-5">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-medium" style={{ color: 'var(--text)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <h1 style={{ fontSize: 18, fontWeight: 500, color: 'var(--text)', margin: 0 }}>
           Dashboard
         </h1>
         <Link
           href="/settings"
-          className="text-xs underline underline-offset-2"
-          style={{ color: 'var(--text-muted)' }}
+          style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'underline' }}
         >
           Customize
         </Link>
@@ -145,7 +144,7 @@ export default function DashboardPage() {
                   size={getDefinition('asset-breakdown')?.size ?? 'full'}
                   onHide={onHide}
                 >
-                  <div className="flex flex-col gap-3">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <p className="label">Asset Breakdown</p>
                     <AssetBreakdown
                       cash={cash}
@@ -166,7 +165,7 @@ export default function DashboardPage() {
                   size="full"
                   onHide={onHide}
                 >
-                  <div className="flex flex-col gap-3">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <p className="label">Recent Transactions</p>
                     <RecentTransactions />
                   </div>
@@ -181,7 +180,7 @@ export default function DashboardPage() {
                   size="full"
                   onHide={onHide}
                 >
-                  <div className="flex flex-col gap-3">
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <p className="label">Quick Actions</p>
                     <QuickActions />
                   </div>

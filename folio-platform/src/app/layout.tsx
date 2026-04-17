@@ -38,11 +38,11 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="min-h-full flex flex-col" style={{ fontFamily: "'Inter', sans-serif" }}>
+      <body style={{ fontFamily: "'Inter', sans-serif", minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         <SessionProvider>
           <ThemeProvider>
             <Nav />
-            <main className="max-w-4xl mx-auto px-5 py-6">
+            <main style={{ maxWidth: 960, width: '100%', margin: '0 auto', padding: '24px 20px', flex: 1 }}>
               {children}
             </main>
           </ThemeProvider>
