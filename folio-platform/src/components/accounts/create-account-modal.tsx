@@ -64,7 +64,7 @@ const PLATFORM_SUB_ACCOUNTS: Record<string, SubAccountOption[]> = {
       description: 'All-in-one: Dime! Save, Dime! USD, Dime! FCD, and Stocks',
       nameSuffix: '',
       showCreditLimit: false,
-      showInitialBalance: true,
+      showInitialBalance: false,
       showInterestRate: false,
     },
   ],

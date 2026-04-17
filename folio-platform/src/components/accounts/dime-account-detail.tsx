@@ -48,6 +48,11 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   const [holdings, setHoldings] = useState<Holding[]>([])
   const [loadingHoldings, setLoadingHoldings] = useState(true)
 
+  // Inline balance editing
+  const [editingBalance, setEditingBalance] = useState<string | null>(null) // 'save' | 'usd' | 'fcd'
+  const [editValue, setEditValue] = useState('')
+  const [savingBalance, setSavingBalance] = useState(false)
+
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'preview' | 'scanning' | 'review'>('idle')
   const [selectedModel, setSelectedModel] = useState('gemini')
@@ -128,6 +133,24 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
   function resetUpload() { setUploadStep('idle'); setScanResult(null); setUploadFiles([]); setScanError('') }
 
+  async function handleSaveBalance(type: string) {
+    if (!editValue) return
+    setSavingBalance(true)
+    // For now, update the main account balance (Save THB)
+    // USD and FCD would be separate — stored as holdings/cash accounts later
+    if (type === 'save') {
+      await fetch(`/api/accounts/${account.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ balance: parseFloat(editValue) }),
+      })
+    }
+    setSavingBalance(false)
+    setEditingBalance(null)
+    setEditValue('')
+    onReload()
+  }
+
   function reloadHoldings() {
     fetch('/api/holdings').then((r) => r.json()).then((data) => {
       if (Array.isArray(data)) setHoldings(data.filter((h: Holding) => h.platform.id === account.platform.id))
@@ -187,36 +210,67 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       {/* ══════════ OVERVIEW ══════════ */}
       {section === 'overview' && (
         <>
-          {/* Cash Balances Grid */}
+          {/* Cash Balances Grid — clickable to edit */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-            {/* Save (THB) */}
-            <div className="card" style={{ padding: 14, textAlign: 'center' }}>
-              <p className="label" style={{ marginBottom: 6 }}>Dime! Save</p>
-              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
-                {formatThb(account.balance)}
-              </p>
-              <p style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4 }}>THB savings</p>
-            </div>
+            {[
+              { key: 'save', label: 'Dime! Save', value: account.balance, currency: 'THB', sub: 'THB savings', badge: null },
+              { key: 'usd', label: 'Dime! USD', value: null as number | null, currency: 'USD', sub: 'USD holding', badge: null },
+              { key: 'fcd', label: 'Dime! FCD', value: null as number | null, currency: 'USD', sub: 'FCD deposit', badge: '4.5% interest' },
+            ].map((item) => (
+              <div key={item.key} className="card" style={{ padding: 14, textAlign: 'center', cursor: 'pointer', position: 'relative' }}
+                onClick={() => { if (editingBalance !== item.key) { setEditingBalance(item.key); setEditValue(item.value?.toString() || '') } }}
+              >
+                <p className="label" style={{ marginBottom: 6 }}>{item.label}</p>
 
-            {/* Dime! USD */}
-            <div className="card" style={{ padding: 14, textAlign: 'center' }}>
-              <p className="label" style={{ marginBottom: 6 }}>Dime! USD</p>
-              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
-                —
-              </p>
-              <p style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4 }}>USD holding</p>
-            </div>
+                {editingBalance === item.key ? (
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      placeholder="0.00"
+                      autoFocus
+                      style={{
+                        width: '100%', textAlign: 'center', fontSize: 18, fontWeight: 300,
+                        border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px',
+                        background: 'var(--bg)', color: 'var(--text)', outline: 'none',
+                      }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginTop: 6 }}>
+                      <button
+                        onClick={() => handleSaveBalance(item.key)}
+                        disabled={savingBalance}
+                        style={{ fontSize: 10, color: 'var(--positive)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}
+                      >
+                        {savingBalance ? '...' : 'Save'}
+                      </button>
+                      <button
+                        onClick={() => { setEditingBalance(null); setEditValue('') }}
+                        style={{ fontSize: 10, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
+                      {item.value !== null ? formatCurrency(item.value, item.currency) : '—'}
+                    </p>
+                    <p style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4 }}>
+                      {item.value !== null ? item.sub : 'Click to set balance'}
+                    </p>
+                  </>
+                )}
 
-            {/* Dime! FCD */}
-            <div className="card" style={{ padding: 14, textAlign: 'center' }}>
-              <p className="label" style={{ marginBottom: 6 }}>Dime! FCD</p>
-              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
-                —
-              </p>
-              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
-                <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>4.5% interest</span>
+                {item.badge && editingBalance !== item.key && (
+                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+                    <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>{item.badge}</span>
+                  </div>
+                )}
               </div>
-            </div>
+            ))}
           </div>
 
           {/* Stocks Summary */}
