@@ -26,7 +26,7 @@ interface Holding {
 
 interface DimeAccountDetailProps { account: Account; onReload: () => void }
 
-type DimeSection = 'overview' | 'save' | 'usd' | 'fcd' | 'stocks' | 'upload'
+type DimeSection = 'overview' | 'stocks' | 'activity' | 'upload'
 type ScanType = 'balance_thb' | 'balance_usd' | 'balance_fcd' | 'transactions'
 
 const models = [
@@ -48,6 +48,8 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   const [section, setSection] = useState<DimeSection>('overview')
   const [holdings, setHoldings] = useState<Holding[]>([])
   const [loadingHoldings, setLoadingHoldings] = useState(true)
+  const [activityLogs, setActivityLogs] = useState<{ id: string; action: string; description: string; metadata: any; createdAt: string }[]>([])
+  const [activityLoading, setActivityLoading] = useState(false)
 
   // Price data for P&L calculation
   const [prices, setPrices] = useState<Record<string, { price: number; currency: string }>>({})
@@ -82,6 +84,18 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   }
 
   useEffect(() => { fetchExchangeRate() }, [])
+
+  // Load activity logs when tab selected
+  useEffect(() => {
+    if (section === 'activity') {
+      setActivityLoading(true)
+      fetch(`/api/activity?accountId=${account.id}`)
+        .then((r) => r.json())
+        .then((data) => { if (Array.isArray(data)) setActivityLogs(data) })
+        .catch(() => {})
+        .finally(() => setActivityLoading(false))
+    }
+  }, [section, account.id])
 
   // Fetch prices when holdings load
   useEffect(() => {
@@ -297,6 +311,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     : [
         { id: 'overview', label: 'Overview' },
         { id: 'stocks', label: 'Stocks' },
+        { id: 'activity', label: 'Activity Log' },
         { id: 'upload', label: 'Upload' },
       ]
 
@@ -692,12 +707,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
             </>
           )}
 
-          {/* Running Mode: Upload button */}
-          {!isInitialMode && (
-            <button onClick={() => setSection('upload')} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', alignSelf: 'center', padding: '8px 20px' }}>
-              Upload Screenshot
-            </button>
-          )}
+          {/* Running Mode: no button here — use Upload tab */}
         </>
       )}
 
@@ -828,6 +838,50 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
             </div>
           )}
         </>
+      )}
+
+      {/* ══════════ ACTIVITY LOG ══════════ */}
+      {section === 'activity' && (
+        <div>
+          <p className="label" style={{ marginBottom: 12 }}>User Activity</p>
+          {activityLoading && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading...</p>}
+          {!activityLoading && activityLogs.length === 0 && (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+              <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>No activity recorded yet</p>
+            </div>
+          )}
+          {!activityLoading && activityLogs.length > 0 && (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              {activityLogs.map((log, i) => {
+                const icons: Record<string, string> = {
+                  'account.created': '＋', 'account.deleted': '✕', 'transactions.imported': '↓',
+                  'holdings.updated': '↻', 'settings.changed': '⚙', 'statement.scanned': '⊙',
+                }
+                const colors: Record<string, string> = {
+                  'account.created': 'var(--positive)', 'account.deleted': 'var(--negative)',
+                  'transactions.imported': 'var(--positive)', 'holdings.updated': 'var(--warning)',
+                }
+                const time = new Date(log.createdAt)
+                const timeStr = time.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+
+                return (
+                  <div key={log.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '12px 16px', borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                    <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: colors[log.action] || 'var(--text-muted)', flexShrink: 0, marginTop: 2 }}>
+                      {icons[log.action] || '•'}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <p style={{ fontSize: 13, color: 'var(--text)', margin: 0 }}>{log.description}</p>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{timeStr}</span>
+                        <span style={{ fontSize: 9, color: 'var(--text-muted)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>{log.action}</span>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* ══════════ UPLOAD ══════════ */}
