@@ -75,7 +75,9 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
   // Initial mode: account hasn't been confirmed yet — user is setting up balances
   // Once confirmed, switch to running mode — balance only changes via transactions
-  const isInitialMode = account.initialBalance === null || account.initialBalance === 0
+  // Initial mode: still setting up if ANY balance is not set (Save, USD, or FCD)
+  const saveNotSet = account.initialBalance === null || account.initialBalance === 0
+  const isInitialMode = saveNotSet || !subBalances.usd || !subBalances.fcd
 
   // Manual stock entry
   const [showAddStock, setShowAddStock] = useState(false)
@@ -612,29 +614,48 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                 )}
               </div>
 
-              {/* Confirm Initial Setup */}
-              <div className="card" style={{ padding: 16, textAlign: 'center', borderLeft: '3px solid var(--positive)' }}>
-                <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 8px' }}>
-                  All balances and stocks set? Confirm to lock initial values.
-                </p>
-                <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-                  After confirming, everything updates only via transaction screenshots.
-                </p>
-                <button
-                  onClick={async () => {
-                    await fetch(`/api/accounts/${account.id}`, {
-                      method: 'PATCH',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ initialBalance: account.balance || 0.01 }),
-                    })
-                    onReload()
-                  }}
-                  className="pill pill-active"
-                  style={{ border: 'none', cursor: 'pointer', padding: '8px 24px' }}
-                >
-                  Confirm Initial Setup
-                </button>
-              </div>
+              {/* Confirm Initial Setup — only when all 3 are set */}
+              {(() => {
+                const allSet = !saveNotSet && subBalances.usd && subBalances.fcd
+                return (
+                  <div className="card" style={{ padding: 16, textAlign: 'center', borderLeft: `3px solid ${allSet ? 'var(--positive)' : 'var(--border)'}` }}>
+                    {!allSet ? (
+                      <>
+                        <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
+                          Set initial balance for {[
+                            saveNotSet && 'Dime! Save',
+                            !subBalances.usd && 'Dime! USD',
+                            !subBalances.fcd && 'Dime! FCD',
+                          ].filter(Boolean).join(', ')} to continue
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 8px' }}>
+                          All balances set. Confirm to lock initial values.
+                        </p>
+                        <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                          After confirming, everything updates only via transaction screenshots.
+                        </p>
+                        <button
+                          onClick={async () => {
+                            await fetch(`/api/accounts/${account.id}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ initialBalance: account.balance || 0.01 }),
+                            })
+                            onReload()
+                          }}
+                          className="pill pill-active"
+                          style={{ border: 'none', cursor: 'pointer', padding: '8px 24px' }}
+                        >
+                          Confirm Initial Setup
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )
+              })()}
             </>
           )}
 
