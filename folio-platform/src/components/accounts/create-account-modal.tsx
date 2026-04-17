@@ -128,10 +128,10 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
         </h2>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* Platform Selection */}
+          {/* Platform Selection — vertical cards */}
           <div>
             <label className="label" style={{ display: 'block', marginBottom: 8 }}>Select Platform</label>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {platforms.map((p) => {
                 const pConfig = PLATFORM_CONFIG[p.type]
                 const isSelected = selectedPlatform === p.id
@@ -142,39 +142,64 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
                     onClick={() => setSelectedPlatform(p.id)}
                     style={{
                       display: 'flex',
-                      flexDirection: 'column',
                       alignItems: 'center',
-                      gap: 6,
-                      padding: '12px 16px',
+                      gap: 12,
+                      padding: '12px 14px',
                       borderRadius: 10,
                       border: isSelected ? '2px solid var(--text)' : '1px solid var(--border)',
                       background: isSelected ? 'var(--section-bg)' : 'var(--card)',
                       cursor: 'pointer',
-                      minWidth: 72,
+                      textAlign: 'left',
+                      width: '100%',
                     }}
                   >
+                    {/* Platform badge */}
                     <div
                       style={{
-                        width: 32,
-                        height: 32,
+                        width: 36,
+                        height: 36,
                         borderRadius: 8,
                         background: p.brandColor,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: p.name.length <= 3 ? 11 : 9,
+                        fontSize: p.name.length <= 3 ? 12 : 9,
                         fontWeight: 700,
                         color: '#fff',
+                        flexShrink: 0,
                       }}
                     >
                       {p.name.length <= 4 ? p.name : p.name.slice(0, 4)}
                     </div>
-                    <span style={{ fontSize: 11, color: 'var(--text)', fontWeight: isSelected ? 500 : 400 }}>
-                      {p.name}
-                    </span>
-                    <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>
-                      {pConfig?.typeLabel}
-                    </span>
+
+                    {/* Name + type + format */}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: isSelected ? 500 : 400, color: 'var(--text)' }}>
+                        {p.name}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {pConfig?.typeLabel} · {pConfig?.uploadFormat}
+                      </div>
+                    </div>
+
+                    {/* Selection indicator */}
+                    <div
+                      style={{
+                        width: 18,
+                        height: 18,
+                        borderRadius: '50%',
+                        border: isSelected ? 'none' : '1.5px solid var(--border)',
+                        background: isSelected ? 'var(--text)' : 'transparent',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {isSelected && (
+                        <span style={{ color: 'var(--bg)', fontSize: 10, fontWeight: 700 }}>✓</span>
+                      )}
+                    </div>
                   </button>
                 )
               })}
