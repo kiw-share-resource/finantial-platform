@@ -1,464 +1,382 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { DropZone } from '@/components/upload/drop-zone'
 import { ModelSelector } from '@/components/upload/model-selector'
 import { ScanProgress } from '@/components/upload/scan-progress'
 import { ReviewTransactions } from '@/components/upload/review-transactions'
 import { ReviewHoldings } from '@/components/upload/review-holdings'
-import type {
-  DedupResult,
-  ExtractedCash,
-  ExtractedHolding,
-  ExtractedTransaction,
-  ScanResult,
-} from '@/types'
-
-// ─── Types from API responses ─────────────────────────────────────────────────
 
 interface Platform {
   id: string
   name: string
-  type: string // 'investment' | 'bank' | 'credit' | …
+  type: string
+  brandColor: string
 }
 
 interface Account {
   id: string
   name: string
-  platformId: string
+  type: string
+  balance: number
   platform: Platform
 }
 
-// ─── Step type ────────────────────────────────────────────────────────────────
+type Step = 'select-account' | 'upload' | 'scanning' | 'review'
 
-type Step = 'upload' | 'scanning' | 'review'
-
-const AVAILABLE_MODELS = ['gemini-2.5-pro', 'gemini-2.0-flash', 'gpt-4o']
-
-// ─── Page ─────────────────────────────────────────────────────────────────────
+const models = [
+  { id: 'gemini', name: 'Gemini' },
+  { id: 'minimax', name: 'Minimax' },
+  { id: 'ollama', name: 'Ollama' },
+]
 
 export default function UploadPage() {
-  // Data
-  const [platforms, setPlatforms] = useState<Platform[]>([])
+  const router = useRouter()
   const [accounts, setAccounts] = useState<Account[]>([])
-
-  // Selections
-  const [platformId, setPlatformId] = useState('')
-  const [accountId, setAccountId] = useState('')
-  const [model, setModel] = useState(AVAILABLE_MODELS[0])
+  const [loading, setLoading] = useState(true)
+  const [step, setStep] = useState<Step>('select-account')
+  const [selectedAccount, setSelectedAccount] = useState<Account | null>(null)
+  const [selectedModel, setSelectedModel] = useState('gemini')
   const [files, setFiles] = useState<File[]>([])
-
-  // Flow state
-  const [step, setStep] = useState<Step>('upload')
-  const [scanResult, setScanResult] = useState<ScanResult | null>(null)
-  const [txnResults, setTxnResults] = useState<DedupResult<ExtractedTransaction>[]>([])
-  const [holdingResults, setHoldingResults] = useState<ExtractedHolding[]>([])
-  const [cashResults, setCashResults] = useState<ExtractedCash[]>([])
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [successMsg, setSuccessMsg] = useState<string | null>(null)
-  const [scanFileName, setScanFileName] = useState('')
-
-  // ─── Fetch platforms & accounts on mount ────────────────────────────────────
+  const [scanResult, setScanResult] = useState<any>(null)
 
   useEffect(() => {
-    fetch('/api/platforms')
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data)) setPlatforms(data)
-      })
-      .catch(() => {})
-
     fetch('/api/accounts')
       .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data)) setAccounts(data)
-      })
+      .then((data) => { if (Array.isArray(data)) setAccounts(data) })
       .catch(() => {})
+      .finally(() => setLoading(false))
   }, [])
 
-  // ─── Derived ────────────────────────────────────────────────────────────────
+  // Group accounts by platform type
+  const bankAccounts = accounts.filter((a) => a.type === 'savings')
+  const creditCards = accounts.filter((a) => a.type === 'credit_card')
+  const investmentAccounts = accounts.filter((a) => a.platform.type === 'investment')
 
-  const selectedPlatform = platforms.find((p) => p.id === platformId)
-  const isInvestment = selectedPlatform?.type === 'investment'
-
-  const filteredAccounts = accountId
-    ? accounts
-    : accounts.filter((a) => a.platformId === platformId)
-
-  // ─── Handlers ───────────────────────────────────────────────────────────────
-
-  const handleFiles = (incoming: File[]) => {
-    setFiles(incoming)
-    setErrorMsg(null)
+  function handleSelectAccount(account: Account) {
+    setSelectedAccount(account)
+    setStep('upload')
   }
 
-  const handleScan = async () => {
-    if (!files.length || !platformId) return
-    if (!isInvestment && !accountId) return
-
-    setErrorMsg(null)
+  async function handleFiles(newFiles: File[]) {
+    if (!selectedAccount) return
+    setFiles(newFiles)
     setStep('scanning')
-    setScanFileName(files.map((f) => f.name).join(', '))
 
     const formData = new FormData()
-    files.forEach((f) => formData.append('files', f))
-    formData.append('platformId', platformId)
-    if (accountId) formData.append('accountId', accountId)
-    formData.append('model', model)
+    newFiles.forEach((f) => formData.append('files', f))
+    formData.append('model', selectedModel)
+    formData.append('platformId', selectedAccount.platform.id)
+    formData.append('accountId', selectedAccount.id)
 
     try {
       const res = await fetch('/api/scan', { method: 'POST', body: formData })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error || `Scan failed (${res.status})`)
-      }
-      const data: {
-        transactions?: DedupResult<ExtractedTransaction>[]
-        holdings?: ExtractedHolding[]
-        cashBalances?: ExtractedCash[]
-      } = await res.json()
-
-      setTxnResults(data.transactions ?? [])
-      setHoldingResults(data.holdings ?? [])
-      setCashResults(data.cashBalances ?? [])
+      const data = await res.json()
+      setScanResult(data)
       setStep('review')
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unexpected error')
+    } catch {
       setStep('upload')
     }
   }
 
-  const handleConfirmTransactions = async (selected: ExtractedTransaction[]) => {
-    if (!accountId) return
-    setErrorMsg(null)
-    try {
-      const res = await fetch('/api/transactions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accountId, transactions: selected }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error || `Import failed (${res.status})`)
-      }
-      setSuccessMsg(`${selected.length} transaction${selected.length !== 1 ? 's' : ''} imported.`)
-      resetFlow()
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unexpected error')
-    }
+  async function handleConfirmTransactions(transactions: any[]) {
+    if (!selectedAccount) return
+    await fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accountId: selectedAccount.id,
+        transactions,
+        metadata: scanResult?.metadata,
+      }),
+    })
+    router.push(`/accounts/${selectedAccount.id}`)
   }
 
-  const handleConfirmHoldings = async () => {
-    if (!platformId) return
-    setErrorMsg(null)
-    try {
-      const res = await fetch('/api/holdings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          platformId,
-          holdings: holdingResults,
-          cashBalances: cashResults,
-        }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error || `Holdings update failed (${res.status})`)
-      }
-      setSuccessMsg('Holdings updated.')
-      resetFlow()
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unexpected error')
-    }
+  async function handleConfirmHoldings(holdings: any[], cash: any[]) {
+    if (!selectedAccount) return
+    await fetch('/api/holdings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        platformId: selectedAccount.platform.id,
+        holdings,
+        cashBalances: cash,
+      }),
+    })
+    router.push(`/accounts/${selectedAccount.id}`)
   }
 
-  const handleRescan = () => {
-    setStep('upload')
+  function resetUpload() {
+    setStep('select-account')
+    setSelectedAccount(null)
     setScanResult(null)
-    setTxnResults([])
-    setHoldingResults([])
-    setCashResults([])
-    setErrorMsg(null)
-  }
-
-  const resetFlow = () => {
-    setStep('upload')
     setFiles([])
-    setScanResult(null)
-    setTxnResults([])
-    setHoldingResults([])
-    setCashResults([])
   }
 
-  // ─── Render ──────────────────────────────────────────────────────────────────
-
-  const canScan = files.length > 0 && platformId && (isInvestment || accountId)
+  if (loading) {
+    return (
+      <div style={{ paddingTop: 40, textAlign: 'center' }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Loading...</p>
+      </div>
+    )
+  }
 
   return (
-    <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ marginBottom: '28px' }}>
-        <h1
-          style={{
-            fontSize: '20px',
-            fontWeight: 600,
-            color: 'var(--text)',
-            margin: '0 0 4px',
-          }}
-        >
-          Upload Statement
-        </h1>
-        <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-          Scan a bank statement or investment screenshot.
-        </p>
-      </div>
+    <div style={{ maxWidth: 540, margin: '0 auto' }}>
 
-      {/* Success banner */}
-      {successMsg && (
-        <div
-          style={{
-            padding: '10px 14px',
-            borderRadius: '8px',
-            backgroundColor: 'rgba(122,155,118,0.15)',
-            color: 'var(--positive)',
-            fontSize: '13px',
-            fontWeight: 500,
-            marginBottom: '16px',
-          }}
-        >
-          {successMsg}
-          <button
-            onClick={() => setSuccessMsg(null)}
-            style={{
-              float: 'right',
-              background: 'none',
-              border: 'none',
-              color: 'var(--positive)',
-              cursor: 'pointer',
-              padding: 0,
-              fontWeight: 700,
-            }}
-          >
-            ×
-          </button>
-        </div>
-      )}
+      {/* Step 1: Select Account */}
+      {step === 'select-account' && (
+        <>
+          <div className="label" style={{ marginBottom: 6 }}>Upload</div>
+          <h1 style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: '0 0 4px' }}>
+            Scan a statement
+          </h1>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 24px' }}>
+            Select which account to update
+          </p>
 
-      {/* Error banner */}
-      {errorMsg && (
-        <div
-          style={{
-            padding: '10px 14px',
-            borderRadius: '8px',
-            backgroundColor: 'rgba(196,120,106,0.12)',
-            color: 'var(--negative)',
-            fontSize: '13px',
-            fontWeight: 500,
-            marginBottom: '16px',
-          }}
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {/* ── Step: upload ──────────────────────────────────────────────────── */}
-      {step === 'upload' && (
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Platform selector */}
-          <div>
-            <p className="label" style={{ marginBottom: '8px' }}>
-              Platform
-            </p>
-            <select
-              value={platformId}
-              onChange={(e) => {
-                setPlatformId(e.target.value)
-                setAccountId('')
-              }}
-              style={{
-                width: '100%',
-                padding: '8px 10px',
-                borderRadius: '8px',
-                border: '1px solid var(--border)',
-                backgroundColor: 'var(--bg)',
-                color: 'var(--text)',
-                fontSize: '13px',
-                appearance: 'auto',
-              }}
-            >
-              <option value="">Select platform…</option>
-              {platforms.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Account selector — only for non-investment */}
-          {platformId && !isInvestment && (
-            <div>
-              <p className="label" style={{ marginBottom: '8px' }}>
-                Account
+          {accounts.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '40px 20px' }}>
+              <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                No accounts yet. Create an account first.
               </p>
-              <select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  backgroundColor: 'var(--bg)',
-                  color: 'var(--text)',
-                  fontSize: '13px',
-                  appearance: 'auto',
-                }}
+              <Link
+                href="/accounts"
+                className="pill pill-active"
+                style={{ textDecoration: 'none', border: 'none' }}
               >
-                <option value="">Select account…</option>
-                {filteredAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
+                Go to Accounts
+              </Link>
             </div>
-          )}
-
-          {/* Model selector */}
-          <div>
-            <p className="label" style={{ marginBottom: '8px' }}>
-              AI Model
-            </p>
-            <ModelSelector
-              models={AVAILABLE_MODELS}
-              selected={model}
-              onSelect={setModel}
-            />
-          </div>
-
-          {/* Drop zone */}
-          {platformId && (
-            <div>
-              <p className="label" style={{ marginBottom: '8px' }}>
-                File
-              </p>
-              <DropZone
-                onFiles={handleFiles}
-                accept={isInvestment ? 'image/*' : 'application/pdf'}
-                platformType={isInvestment ? 'investment' : 'bank'}
-              />
-              {files.length > 0 && (
-                <div style={{ marginTop: '8px' }}>
-                  {files.map((f, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '6px 10px',
-                        borderRadius: '6px',
-                        backgroundColor: 'var(--section-bg)',
-                        marginBottom: '4px',
-                      }}
-                    >
-                      <span style={{ fontSize: '12px', color: 'var(--text)' }}>{f.name}</span>
+          ) : (
+            <>
+              {/* Bank Accounts */}
+              {bankAccounts.length > 0 && (
+                <div style={{ marginBottom: 20 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>Bank Accounts</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {bankAccounts.map((a) => (
                       <button
-                        onClick={() =>
-                          setFiles((prev) => prev.filter((_, j) => j !== i))
-                        }
+                        key={a.id}
+                        onClick={() => handleSelectAccount(a)}
+                        className="card"
                         style={{
-                          background: 'none',
-                          border: 'none',
-                          color: 'var(--text-muted)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
                           cursor: 'pointer',
-                          fontSize: '14px',
-                          padding: '0 2px',
+                          textAlign: 'left',
+                          border: '1px solid var(--border)',
+                          padding: '12px 16px',
                         }}
                       >
-                        ×
+                        <div
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 8,
+                            background: a.platform.brandColor,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#fff',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {a.platform.name.charAt(0)}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{a.name}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{a.platform.name} · PDF statement</div>
+                        </div>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>›</span>
                       </button>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Scan button */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button
-              onClick={handleScan}
-              disabled={!canScan}
-              style={{
-                padding: '9px 20px',
-                fontSize: '13px',
-                fontWeight: 600,
-                borderRadius: '8px',
-                border: 'none',
-                backgroundColor: canScan ? 'var(--text)' : 'var(--section-bg)',
-                color: canScan ? 'var(--bg)' : 'var(--text-muted)',
-                cursor: canScan ? 'pointer' : 'default',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              Scan
-            </button>
-          </div>
-        </div>
-      )}
+              {/* Credit Cards */}
+              {creditCards.length > 0 && (
+                <div style={{ marginBottom: 20 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>Credit Cards</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {creditCards.map((a) => (
+                      <button
+                        key={a.id}
+                        onClick={() => handleSelectAccount(a)}
+                        className="card"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          border: '1px solid var(--border)',
+                          padding: '12px 16px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 8,
+                            background: a.platform.brandColor,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#fff',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {a.platform.name.charAt(0)}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{a.name}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{a.platform.name} · PDF statement</div>
+                        </div>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>›</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-      {/* ── Step: scanning ────────────────────────────────────────────────── */}
-      {step === 'scanning' && (
-        <div className="card" style={{ textAlign: 'center' }}>
-          <ScanProgress modelName={model} fileName={scanFileName} />
-        </div>
-      )}
-
-      {/* ── Step: review ──────────────────────────────────────────────────── */}
-      {step === 'review' && (
-        <>
-          {txnResults.length > 0 && (
-            <ReviewTransactions
-              results={txnResults}
-              onConfirm={handleConfirmTransactions}
-              onCancel={resetFlow}
-              onRescan={handleRescan}
-            />
-          )}
-          {holdingResults.length > 0 && (
-            <ReviewHoldings
-              holdings={holdingResults}
-              cashBalances={cashResults}
-              onConfirm={handleConfirmHoldings}
-              onCancel={resetFlow}
-              onRescan={handleRescan}
-            />
-          )}
-          {txnResults.length === 0 && holdingResults.length === 0 && (
-            <div className="card" style={{ textAlign: 'center', padding: '40px 20px' }}>
-              <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: '0 0 16px' }}>
-                No transactions or holdings were extracted.
-              </p>
-              <button
-                onClick={handleRescan}
-                style={{
-                  padding: '8px 16px',
-                  fontSize: '13px',
-                  fontWeight: 500,
-                  borderRadius: '8px',
-                  border: '1px solid var(--border)',
-                  backgroundColor: 'transparent',
-                  color: 'var(--text)',
-                  cursor: 'pointer',
-                }}
-              >
-                Try again
-              </button>
-            </div>
+              {/* Investment Accounts */}
+              {investmentAccounts.length > 0 && (
+                <div style={{ marginBottom: 20 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>Investment Platforms</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {investmentAccounts.map((a) => (
+                      <button
+                        key={a.id}
+                        onClick={() => handleSelectAccount(a)}
+                        className="card"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          border: '1px solid var(--border)',
+                          padding: '12px 16px',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 8,
+                            background: a.platform.brandColor,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#fff',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {a.platform.name.charAt(0)}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{a.name}</div>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{a.platform.name} · Screenshots</div>
+                        </div>
+                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>›</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </>
+      )}
+
+      {/* Step 2: Upload File */}
+      {step === 'upload' && selectedAccount && (
+        <>
+          <button
+            onClick={resetUpload}
+            style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', marginBottom: 16 }}
+          >
+            ← Back to accounts
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 20 }}>
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 8,
+                background: selectedAccount.platform.brandColor,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#fff',
+              }}
+            >
+              {selectedAccount.platform.name.charAt(0)}
+            </div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 500, color: 'var(--text)' }}>
+                Upload to {selectedAccount.name}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                {selectedAccount.platform.name}
+              </div>
+            </div>
+          </div>
+
+          <DropZone
+            onFiles={handleFiles}
+            accept={selectedAccount.platform.type === 'investment' ? 'image/*' : '.pdf'}
+            platformType={selectedAccount.platform.type === 'investment' ? 'investment' : 'bank'}
+          />
+
+          <div style={{ marginTop: 16 }}>
+            <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+          </div>
+        </>
+      )}
+
+      {/* Step 3: Scanning */}
+      {step === 'scanning' && (
+        <ScanProgress
+          step={2}
+          modelName={models.find((m) => m.id === selectedModel)?.name || selectedModel}
+          fileName={files.map((f) => f.name).join(', ')}
+        />
+      )}
+
+      {/* Step 4: Review */}
+      {step === 'review' && scanResult?.type === 'transactions' && (
+        <ReviewTransactions
+          results={scanResult.results}
+          onConfirm={handleConfirmTransactions}
+          onCancel={resetUpload}
+          onRescan={() => { setStep('upload') }}
+        />
+      )}
+
+      {step === 'review' && scanResult?.type === 'holdings' && (
+        <ReviewHoldings
+          holdings={scanResult.holdings || []}
+          cashBalances={scanResult.cashBalances || []}
+          holdingDedup={scanResult.holdingDedup || []}
+          onConfirm={handleConfirmHoldings}
+          onCancel={resetUpload}
+        />
       )}
     </div>
   )
