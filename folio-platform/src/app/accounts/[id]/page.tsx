@@ -62,6 +62,7 @@ export default function AccountDetailPage() {
   const [selectedModel, setSelectedModel] = useState('gemini')
   const [scanResult, setScanResult] = useState<any>(null)
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
+  const [scanError, setScanError] = useState('')
 
   const models = [
     { id: 'gemini', name: 'Gemini' },
@@ -73,6 +74,7 @@ export default function AccountDetailPage() {
     if (!account) return
     setUploadFiles(files)
     setUploadStep('scanning')
+    setScanError('')
 
     const formData = new FormData()
     files.forEach((f) => formData.append('files', f))
@@ -83,9 +85,17 @@ export default function AccountDetailPage() {
     try {
       const res = await fetch('/api/scan', { method: 'POST', body: formData })
       const data = await res.json()
+
+      if (!res.ok) {
+        setScanError(data.error || `Scan failed (${res.status})`)
+        setUploadStep('upload')
+        return
+      }
+
       setScanResult(data)
       setUploadStep('review')
-    } catch {
+    } catch (err) {
+      setScanError(err instanceof Error ? err.message : 'Network error — could not reach scanner')
       setUploadStep('upload')
     }
   }
@@ -373,12 +383,29 @@ export default function AccountDetailPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <p className="label">Upload Statement</p>
               <button
-                onClick={() => setUploadStep('idle')}
+                onClick={() => { setUploadStep('idle'); setScanError('') }}
                 style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
               >
                 Cancel
               </button>
             </div>
+
+            {scanError && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  marginBottom: 12,
+                  borderRadius: 8,
+                  background: 'var(--warning-bg)',
+                  border: '1px solid var(--negative)',
+                  fontSize: 13,
+                  color: 'var(--negative)',
+                }}
+              >
+                {scanError}
+              </div>
+            )}
+
             <DropZone
               onFiles={handleUploadFiles}
               accept={account.type === 'credit_card' || account.type === 'savings' ? '.pdf' : 'image/*'}

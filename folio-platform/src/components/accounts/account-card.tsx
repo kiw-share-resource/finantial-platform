@@ -87,7 +87,7 @@ export function AccountCard({
         </div>
       )}
 
-      {/* Delete button */}
+      {/* Delete button — red */}
       {onDelete && (
         <button
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowConfirm(true) }}
@@ -95,17 +95,17 @@ export function AccountCard({
             position: 'absolute',
             top: 12,
             right: 12,
-            width: 24,
-            height: 24,
+            width: 26,
+            height: 26,
             borderRadius: 6,
-            background: 'var(--section-bg)',
-            border: 'none',
+            background: 'var(--warning-bg)',
+            border: '1px solid var(--negative)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 12,
-            color: 'var(--text-muted)',
+            fontSize: 11,
+            color: 'var(--negative)',
             zIndex: 5,
           }}
           title="Delete account"
