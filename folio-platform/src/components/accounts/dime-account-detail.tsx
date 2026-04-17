@@ -48,6 +48,31 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   const [holdings, setHoldings] = useState<Holding[]>([])
   const [loadingHoldings, setLoadingHoldings] = useState(true)
 
+  // Price data for P&L calculation
+  const [prices, setPrices] = useState<Record<string, { price: number; currency: string }>>({})
+  const [fetchingPrices, setFetchingPrices] = useState(false)
+
+  async function fetchPrices() {
+    setFetchingPrices(true)
+    try {
+      const res = await fetch('/api/prices', { method: 'POST' })
+      if (res.ok) {
+        const data = await res.json()
+        const map: Record<string, { price: number; currency: string }> = {}
+        for (const p of data.prices || []) {
+          map[p.symbol] = { price: p.price, currency: p.currency }
+        }
+        setPrices(map)
+      }
+    } catch {}
+    setFetchingPrices(false)
+  }
+
+  // Fetch prices when holdings load
+  useEffect(() => {
+    if (holdings.length > 0) fetchPrices()
+  }, [holdings.length])
+
   // Initial mode: account hasn't been confirmed yet — user is setting up balances
   // Once confirmed, switch to running mode — balance only changes via transactions
   const isInitialMode = account.initialBalance === null || account.initialBalance === 0
@@ -643,45 +668,120 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       {/* ══════════ STOCKS ══════════ */}
       {section === 'stocks' && (
         <>
-          {thbHoldings.length > 0 && (
-            <div>
-              <p className="label" style={{ marginBottom: 8 }}>THB Holdings</p>
-              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                {thbHoldings.map((h, i) => (
-                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', gap: 12, borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{h.assetName} · {h.quantity} units</div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: 13, color: 'var(--text)' }}>{formatThb(h.costBasis)}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{h.assetType}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+          {/* Update prices button */}
+          {holdings.length > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+              <button
+                onClick={fetchPrices}
+                disabled={fetchingPrices}
+                style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 10px', cursor: fetchingPrices ? 'not-allowed' : 'pointer' }}
+              >
+                {fetchingPrices ? 'Updating...' : 'Update Prices'}
+              </button>
             </div>
           )}
 
-          {usdHoldings.length > 0 && (
-            <div>
-              <p className="label" style={{ marginBottom: 8 }}>USD Holdings</p>
+          {[
+            { label: 'THB Holdings', items: thbHoldings, cur: 'THB' },
+            { label: 'USD Holdings', items: usdHoldings, cur: 'USD' },
+          ].filter((g) => g.items.length > 0).map((group) => (
+            <div key={group.label} style={{ marginBottom: 16 }}>
+              <p className="label" style={{ marginBottom: 8 }}>{group.label}</p>
               <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                {usdHoldings.map((h, i) => (
-                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', gap: 12, borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{h.assetName} · {h.quantity} shares</div>
+                {/* Header */}
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 8, padding: '8px 16px', borderBottom: '1px solid var(--border)' }}>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Asset</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>Cost</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>Market Value</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>P&L</span>
+                </div>
+
+                {group.items.map((h, i) => {
+                  const priceData = prices[h.assetSymbol]
+                  const marketValue = priceData ? priceData.price * h.quantity : null
+                  const pnl = marketValue !== null ? marketValue - h.costBasis : null
+                  const pnlPct = pnl !== null && h.costBasis > 0 ? (pnl / h.costBasis) * 100 : null
+                  const avgCost = h.quantity > 0 ? h.costBasis / h.quantity : 0
+
+                  return (
+                    <div key={h.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 8, padding: '12px 16px', alignItems: 'center', borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                      {/* Asset info */}
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>
+                          {h.quantity} {h.assetType === 'stock' ? 'shares' : 'units'}
+                          {priceData && ` · ${formatCurrency(priceData.price, h.currency)}/share`}
+                        </div>
+                        <div style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 1 }}>
+                          Avg cost: {formatCurrency(avgCost, h.currency)}
+                        </div>
+                      </div>
+
+                      {/* Cost basis */}
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 12, color: 'var(--text)' }}>{formatCurrency(h.costBasis, h.currency)}</div>
+                      </div>
+
+                      {/* Market value */}
+                      <div style={{ textAlign: 'right' }}>
+                        {marketValue !== null ? (
+                          <div style={{ fontSize: 12, color: 'var(--text)', fontWeight: 500 }}>{formatCurrency(marketValue, h.currency)}</div>
+                        ) : (
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>—</div>
+                        )}
+                      </div>
+
+                      {/* P&L */}
+                      <div style={{ textAlign: 'right' }}>
+                        {pnl !== null && pnlPct !== null ? (
+                          <>
+                            <div style={{ fontSize: 12, fontWeight: 500, color: pnl >= 0 ? 'var(--positive)' : 'var(--negative)' }}>
+                              {pnl >= 0 ? '+' : ''}{formatCurrency(pnl, h.currency)}
+                            </div>
+                            <div style={{ fontSize: 10, color: pnl >= 0 ? 'var(--positive)' : 'var(--negative)' }}>
+                              {pnl >= 0 ? '+' : ''}{pnlPct.toFixed(2)}%
+                            </div>
+                          </>
+                        ) : (
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>—</div>
+                        )}
+                      </div>
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: 13, color: 'var(--text)' }}>{formatCurrency(h.costBasis, 'USD')}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{h.assetType}</div>
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
+
+                {/* Group totals */}
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 8, padding: '10px 16px', borderTop: '1px solid var(--border)', background: 'var(--section-bg)' }}>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)' }}>Total</span>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)', textAlign: 'right' }}>
+                    {formatCurrency(group.items.reduce((s, h) => s + h.costBasis, 0), group.cur)}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)', textAlign: 'right' }}>
+                    {(() => {
+                      const total = group.items.reduce((s, h) => {
+                        const p = prices[h.assetSymbol]
+                        return s + (p ? p.price * h.quantity : h.costBasis)
+                      }, 0)
+                      return formatCurrency(total, group.cur)
+                    })()}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 500, textAlign: 'right', color: (() => {
+                    const totalCost = group.items.reduce((s, h) => s + h.costBasis, 0)
+                    const totalMarket = group.items.reduce((s, h) => { const p = prices[h.assetSymbol]; return s + (p ? p.price * h.quantity : h.costBasis) }, 0)
+                    return totalMarket >= totalCost ? 'var(--positive)' : 'var(--negative)'
+                  })() }}>
+                    {(() => {
+                      const totalCost = group.items.reduce((s, h) => s + h.costBasis, 0)
+                      const totalMarket = group.items.reduce((s, h) => { const p = prices[h.assetSymbol]; return s + (p ? p.price * h.quantity : h.costBasis) }, 0)
+                      const pnl = totalMarket - totalCost
+                      const pct = totalCost > 0 ? (pnl / totalCost) * 100 : 0
+                      return `${pnl >= 0 ? '+' : ''}${pct.toFixed(2)}%`
+                    })()}
+                  </span>
+                </div>
               </div>
             </div>
-          )}
+          ))}
 
           {holdings.length === 0 && !loadingHoldings && (
             <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
