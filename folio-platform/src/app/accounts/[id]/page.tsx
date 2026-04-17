@@ -8,6 +8,7 @@ import { DropZone } from '@/components/upload/drop-zone'
 import { ModelSelector } from '@/components/upload/model-selector'
 import { ScanProgress } from '@/components/upload/scan-progress'
 import { ReviewTransactions } from '@/components/upload/review-transactions'
+import { ReviewHoldings } from '@/components/upload/review-holdings'
 import { AccountCharts } from '@/components/accounts/account-charts'
 
 interface Platform {
@@ -354,6 +355,24 @@ export default function AccountDetailPage() {
     setFilePreviews(urls)
     return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
   }, [uploadFiles])
+
+  async function handleConfirmHoldings(holdings: any[], cash: any[]) {
+    if (!account) return
+    await fetch('/api/holdings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        platformId: account.platform.id,
+        holdings,
+        cashBalances: cash,
+      }),
+    })
+    setUploadStep('idle')
+    setScanResult(null)
+    setUploadFiles([])
+    setTab('overview')
+    loadAccount()
+  }
 
   async function handleConfirmTransactions(transactions: any[]) {
     if (!account) return
@@ -1025,6 +1044,16 @@ export default function AccountDetailPage() {
               onConfirm={handleConfirmTransactions}
               onCancel={() => { setUploadStep('idle'); setScanResult(null); setScanError(''); setUploadFiles([]) }}
               onRescan={() => { setUploadStep('preview') }}
+            />
+          )}
+
+          {uploadStep === 'review' && scanResult?.type === 'holdings' && (
+            <ReviewHoldings
+              holdings={scanResult.holdings || []}
+              cashBalances={scanResult.cashBalances || []}
+              holdingDedup={scanResult.holdingDedup || []}
+              onConfirm={handleConfirmHoldings}
+              onCancel={() => { setUploadStep('idle'); setScanResult(null); setScanError(''); setUploadFiles([]) }}
             />
           )}
         </div>
