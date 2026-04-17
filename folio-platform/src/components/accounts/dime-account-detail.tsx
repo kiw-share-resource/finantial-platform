@@ -283,7 +283,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                           <p style={{ fontSize: 9, color: 'var(--text-muted)', margin: '2px 0 0' }}>Not set</p>
                         )}
                       </div>
-                      {item.initial === null || item.initial === 0 ? (
+                      {(item.initial === null || item.initial === 0) && (
                         <button
                           onClick={() => { setEditingBalance(item.key); setEditValue('') }}
                           style={{
@@ -294,10 +294,6 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                         >
                           Set Initial
                         </button>
-                      ) : (
-                        <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '2px 8px', borderRadius: 8 }}>
-                          Driven by transactions
-                        </span>
                       )}
                     </div>
                   </div>
