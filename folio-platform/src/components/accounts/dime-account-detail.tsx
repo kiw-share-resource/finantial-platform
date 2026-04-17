@@ -210,63 +210,86 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       {/* ══════════ OVERVIEW ══════════ */}
       {section === 'overview' && (
         <>
-          {/* Cash Balances Grid — clickable to edit */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+          {/* Cash Balances — vertical cards with edit button */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {[
-              { key: 'save', label: 'Dime! Save', value: account.balance, currency: 'THB', sub: 'THB savings', badge: null },
-              { key: 'usd', label: 'Dime! USD', value: null as number | null, currency: 'USD', sub: 'USD holding', badge: null },
-              { key: 'fcd', label: 'Dime! FCD', value: null as number | null, currency: 'USD', sub: 'FCD deposit', badge: '4.5% interest' },
+              { key: 'save', label: 'Dime! Save', value: account.balance, currency: 'THB', sub: 'THB savings account', badge: null },
+              { key: 'usd', label: 'Dime! USD', value: null as number | null, currency: 'USD', sub: 'USD holding account', badge: null },
+              { key: 'fcd', label: 'Dime! FCD', value: null as number | null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
             ].map((item) => (
-              <div key={item.key} className="card" style={{ padding: 14, textAlign: 'center', cursor: 'pointer', position: 'relative' }}
-                onClick={() => { if (editingBalance !== item.key) { setEditingBalance(item.key); setEditValue(item.value?.toString() || '') } }}
-              >
-                <p className="label" style={{ marginBottom: 6 }}>{item.label}</p>
-
+              <div key={item.key} className="card" style={{ padding: '14px 16px' }}>
                 {editingBalance === item.key ? (
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={editValue}
-                      onChange={(e) => setEditValue(e.target.value)}
-                      placeholder="0.00"
-                      autoFocus
-                      style={{
-                        width: '100%', textAlign: 'center', fontSize: 18, fontWeight: 300,
-                        border: '1px solid var(--border)', borderRadius: 6, padding: '4px 8px',
-                        background: 'var(--bg)', color: 'var(--text)', outline: 'none',
-                      }}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginTop: 6 }}>
+                  /* Edit mode */
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{item.label}</span>
+                      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{item.currency}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={editValue}
+                        onChange={(e) => setEditValue(e.target.value)}
+                        placeholder="0.00"
+                        autoFocus
+                        style={{
+                          flex: 1, fontSize: 16, fontWeight: 300, padding: '6px 10px',
+                          border: '1px solid var(--border)', borderRadius: 6,
+                          background: 'var(--bg)', color: 'var(--text)', outline: 'none',
+                        }}
+                      />
                       <button
                         onClick={() => handleSaveBalance(item.key)}
                         disabled={savingBalance}
-                        style={{ fontSize: 10, color: 'var(--positive)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}
+                        className="pill pill-active"
+                        style={{ border: 'none', cursor: savingBalance ? 'not-allowed' : 'pointer', fontSize: 11, padding: '6px 14px' }}
                       >
                         {savingBalance ? '...' : 'Save'}
                       </button>
                       <button
                         onClick={() => { setEditingBalance(null); setEditValue('') }}
-                        style={{ fontSize: 10, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                        style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
                       >
                         Cancel
                       </button>
                     </div>
                   </div>
                 ) : (
-                  <>
-                    <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
-                      {item.value !== null ? formatCurrency(item.value, item.currency) : '—'}
-                    </p>
-                    <p style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4 }}>
-                      {item.value !== null ? item.sub : 'Click to set balance'}
-                    </p>
-                  </>
-                )}
+                  /* Display mode */
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    {/* Left: label + sub */}
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)' }}>{item.label}</span>
+                        {item.badge && (
+                          <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '2px 8px', borderRadius: 10 }}>{item.badge}</span>
+                        )}
+                      </div>
+                      <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>{item.sub}</p>
+                    </div>
 
-                {item.badge && editingBalance !== item.key && (
-                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
-                    <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>{item.badge}</span>
+                    {/* Right: balance + edit button */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ textAlign: 'right' }}>
+                        <p style={{ fontSize: 18, fontWeight: 300, color: item.value !== null ? 'var(--text)' : 'var(--text-muted)', margin: 0 }}>
+                          {item.value !== null ? formatCurrency(item.value, item.currency) : '—'}
+                        </p>
+                        {item.value === null && (
+                          <p style={{ fontSize: 9, color: 'var(--text-muted)', margin: '2px 0 0' }}>Not set</p>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => { setEditingBalance(item.key); setEditValue(item.value?.toString() || '') }}
+                        style={{
+                          padding: '4px 10px', fontSize: 10, borderRadius: 6,
+                          border: '1px solid var(--border)', background: 'var(--section-bg)',
+                          color: 'var(--text-muted)', cursor: 'pointer',
+                        }}
+                      >
+                        {item.value !== null ? 'Edit' : 'Set'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
