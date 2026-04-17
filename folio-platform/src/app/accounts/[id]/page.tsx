@@ -418,65 +418,63 @@ export default function AccountDetailPage() {
         ← Accounts
       </Link>
 
-      {/* ── Account Header ── */}
-      <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: account.platform.brandColor, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <span style={{ fontSize: account.platform.name.length <= 3 ? 16 : 12, fontWeight: 700, color: '#fff' }}>
-            {account.platform.name.length <= 4 ? account.platform.name : account.platform.name.slice(0, 4)}
-          </span>
-        </div>
-        <div style={{ flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--text)' }}>{account.name}</span>
-            <span style={{
-              fontSize: 10, padding: '2px 8px', borderRadius: 10,
-              background: isCreditCard ? 'var(--warning-bg)' : 'var(--section-bg)',
-              color: isCreditCard ? 'var(--negative)' : 'var(--text-muted)',
-            }}>
-              {isCreditCard ? 'Credit' : account.type === 'cash' ? 'Investment' : 'Savings'}
-            </span>
-          </div>
-          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-            {account.platform.name}
-            {account.accountNumber && ` · ${account.accountNumber}`}
-            {account.lastUpdated && ` · Updated ${new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
-          </p>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <p style={{ fontSize: 28, fontWeight: 300, color: account.balance < 0 ? 'var(--negative)' : 'var(--text)', margin: 0, letterSpacing: -0.5 }}>
-            {formatThb(account.balance)}
-          </p>
-          {isCreditCard && account.creditLimit && (
-            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Limit: {formatThb(account.creditLimit)}</p>
-          )}
-        </div>
-      </div>
-
-      {/* Credit card utilization bar */}
-      {isCreditCard && utilization !== null && (
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ height: 4, borderRadius: 2, background: 'var(--border)', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${Math.min(utilization, 100)}%`, background: utilization > 80 ? 'var(--negative)' : 'var(--warning)', borderRadius: 2 }} />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
-            <span style={{ fontSize: 11, color: utilization > 80 ? 'var(--negative)' : 'var(--text-muted)' }}>{utilization}% used</span>
-            {account.dueDate && (
-              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                Due {new Date(account.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── Investment Platform: Dime-specific template ── */}
+      {/* ── Investment Platform: Dime-specific template (full page) ── */}
       {account.platform.type === 'investment' && (
         <DimeAccountDetail account={account as any} onReload={loadAccount} />
       )}
 
-      {/* ── Bank / Credit Card: Standard tabs ── */}
+      {/* ── Bank / Credit Card: Standard header ── */}
       {account.platform.type !== 'investment' && (
-      <>
+        <>
+          <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16 }}>
+            <div style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: account.platform.brandColor, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span style={{ fontSize: account.platform.name.length <= 3 ? 16 : 12, fontWeight: 700, color: '#fff' }}>
+                {account.platform.name.length <= 4 ? account.platform.name : account.platform.name.slice(0, 4)}
+              </span>
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--text)' }}>{account.name}</span>
+                <span style={{
+                  fontSize: 10, padding: '2px 8px', borderRadius: 10,
+                  background: isCreditCard ? 'var(--warning-bg)' : 'var(--section-bg)',
+                  color: isCreditCard ? 'var(--negative)' : 'var(--text-muted)',
+                }}>
+                  {isCreditCard ? 'Credit' : 'Savings'}
+                </span>
+              </div>
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                {account.platform.name}
+                {account.accountNumber && ` · ${account.accountNumber}`}
+                {account.lastUpdated && ` · Updated ${new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
+              </p>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <p style={{ fontSize: 28, fontWeight: 300, color: account.balance < 0 ? 'var(--negative)' : 'var(--text)', margin: 0, letterSpacing: -0.5 }}>
+                {formatThb(account.balance)}
+              </p>
+              {isCreditCard && account.creditLimit && (
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Limit: {formatThb(account.creditLimit)}</p>
+              )}
+            </div>
+          </div>
+
+          {/* Credit card utilization bar */}
+          {isCreditCard && utilization !== null && (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ height: 4, borderRadius: 2, background: 'var(--border)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${Math.min(utilization, 100)}%`, background: utilization > 80 ? 'var(--negative)' : 'var(--warning)', borderRadius: 2 }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+                <span style={{ fontSize: 11, color: utilization > 80 ? 'var(--negative)' : 'var(--text-muted)' }}>{utilization}% used</span>
+                {account.dueDate && (
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    Due {new Date(account.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
       {/* ── Tab Navigation ── */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
         {([
@@ -1068,7 +1066,7 @@ export default function AccountDetailPage() {
         </div>
       )}
       </>
-      )}
+      )}  {/* end: bank/credit card only */}
     </div>
   )
 }
