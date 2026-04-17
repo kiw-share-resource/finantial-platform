@@ -244,6 +244,39 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       {/* ══════════ OVERVIEW ══════════ */}
       {section === 'overview' && (
         <>
+          {/* Setup Guide — shown when account is fresh */}
+          {holdings.length === 0 && (account.initialBalance === null || account.initialBalance === 0) && !loadingHoldings && (
+            <div className="card" style={{ padding: 20, borderLeft: '3px solid var(--warning)' }}>
+              <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', margin: '0 0 8px' }}>Getting Started</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>1</div>
+                  <div>
+                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Import your stock portfolio</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Go to Upload → Stock Portfolio → capture screenshot of your current holdings</p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>2</div>
+                  <div>
+                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Set initial balances</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Click "Set Initial" on each Dime! account below to enter your current balance</p>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>3</div>
+                  <div>
+                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Capture transactions going forward</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Upload screenshots of deposits, withdrawals, and stock orders to keep everything updated</p>
+                  </div>
+                </div>
+              </div>
+              <button onClick={() => { setSection('upload'); setScanType('holdings') }} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', marginTop: 14, fontSize: 12 }}>
+                Start: Import Stock Portfolio
+              </button>
+            </div>
+          )}
+
           {/* Cash Balances — vertical cards with edit button */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {(() => {
