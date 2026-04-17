@@ -48,6 +48,10 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   const [holdings, setHoldings] = useState<Holding[]>([])
   const [loadingHoldings, setLoadingHoldings] = useState(true)
 
+  // Initial mode: account hasn't been confirmed yet — user is setting up balances
+  // Once confirmed, switch to running mode — balance only changes via transactions
+  const isInitialMode = account.initialBalance === null || account.initialBalance === 0
+
   // Inline balance editing
   const [editingBalance, setEditingBalance] = useState<string | null>(null) // 'save' | 'usd' | 'fcd'
   const [editValue, setEditValue] = useState('')
@@ -198,11 +202,13 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     { id: 'transactions', label: 'Stock Orders', desc: 'Capture buy/sell order screenshots to add stocks', icon: '↕' },
   ]
 
-  const sections: { id: DimeSection; label: string }[] = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'stocks', label: 'Stocks' },
-    { id: 'upload', label: 'Upload' },
-  ]
+  const sections: { id: DimeSection; label: string }[] = isInitialMode
+    ? [{ id: 'overview', label: 'Initial Setup' }]
+    : [
+        { id: 'overview', label: 'Overview' },
+        { id: 'stocks', label: 'Stocks' },
+        { id: 'upload', label: 'Upload' },
+      ]
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -216,6 +222,9 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--text)' }}>{account.name}</span>
             <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: 'var(--section-bg)', color: 'var(--text-muted)' }}>Investment</span>
+            {isInitialMode && (
+              <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: 'var(--warning-bg)', color: 'var(--warning)' }}>Setting up</span>
+            )}
           </div>
           <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
             {holdings.length} holdings · {account.lastUpdated ? `Updated ${new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'No data yet'}
@@ -424,10 +433,39 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
             </div>
           )}
 
-          {/* Quick Upload */}
-          <button onClick={() => setSection('upload')} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', alignSelf: 'center', padding: '8px 20px' }}>
-            Upload Screenshot
-          </button>
+          {/* Initial Mode: Confirm button to lock balances */}
+          {isInitialMode && (
+            <div className="card" style={{ padding: 16, textAlign: 'center', borderLeft: '3px solid var(--positive)' }}>
+              <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 8px' }}>
+                Set all initial balances above, then confirm to lock them.
+              </p>
+              <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                After confirming, balances can only be updated by uploading transaction screenshots.
+              </p>
+              <button
+                onClick={async () => {
+                  // Lock: set initialBalance = current balance
+                  await fetch(`/api/accounts/${account.id}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ initialBalance: account.balance || 0.01 }),
+                  })
+                  onReload()
+                }}
+                className="pill pill-active"
+                style={{ border: 'none', cursor: 'pointer', padding: '8px 24px' }}
+              >
+                Confirm Initial Setup
+              </button>
+            </div>
+          )}
+
+          {/* Running Mode: Upload button */}
+          {!isInitialMode && (
+            <button onClick={() => setSection('upload')} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', alignSelf: 'center', padding: '8px 20px' }}>
+              Upload Screenshot
+            </button>
+          )}
         </>
       )}
 
