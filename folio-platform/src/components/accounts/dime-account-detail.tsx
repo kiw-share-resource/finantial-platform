@@ -51,6 +51,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Price data for P&L calculation
   const [prices, setPrices] = useState<Record<string, { price: number; currency: string }>>({})
   const [fetchingPrices, setFetchingPrices] = useState(false)
+  const [usdToThb, setUsdToThb] = useState<number>(35.0) // default fallback
 
   async function fetchPrices() {
     setFetchingPrices(true)
@@ -67,6 +68,19 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     } catch {}
     setFetchingPrices(false)
   }
+
+  // Fetch USD/THB exchange rate
+  async function fetchExchangeRate() {
+    try {
+      const res = await fetch('https://api.exchangerate-api.com/v4/latest/USD')
+      if (res.ok) {
+        const data = await res.json()
+        if (data.rates?.THB) setUsdToThb(data.rates.THB)
+      }
+    } catch {}
+  }
+
+  useEffect(() => { fetchExchangeRate() }, [])
 
   // Fetch prices when holdings load
   useEffect(() => {
@@ -151,10 +165,11 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Computed values
   const thbHoldings = holdings.filter((h) => h.currency === 'THB')
   const usdHoldings = holdings.filter((h) => h.currency === 'USD')
-  const totalHoldingsValue = holdings.reduce((s, h) => s + h.costBasis, 0)
-  // TODO: convert USD sub-balances to THB for total — for now show as-is
-  const usdSubTotal = (subBalances.usd || 0) + (subBalances.fcd || 0)
-  const totalPortfolio = account.balance + totalHoldingsValue // THB portion only for now
+  const thbHoldingsValue = thbHoldings.reduce((s, h) => s + h.costBasis, 0)
+  const usdHoldingsValue = usdHoldings.reduce((s, h) => s + h.costBasis, 0)
+  const totalHoldingsValue = thbHoldingsValue + (usdHoldingsValue * usdToThb)
+  const usdCashTotal = (subBalances.usd || 0) + (subBalances.fcd || 0)
+  const totalPortfolioThb = account.balance + totalHoldingsValue + (usdCashTotal * usdToThb)
 
   // Upload handlers
   function handleFiles(files: File[]) {
@@ -294,14 +309,11 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
         </div>
         <div style={{ textAlign: 'right' }}>
           <p style={{ fontSize: 24, fontWeight: 300, color: 'var(--text)', margin: 0, letterSpacing: -0.5 }}>
-            {formatThb(totalPortfolio)}
+            {formatThb(totalPortfolioThb)}
           </p>
-          {usdSubTotal > 0 && (
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
-              + {formatCurrency(usdSubTotal, 'USD')}
-            </p>
-          )}
-          <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>Total portfolio</p>
+          <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+            Total portfolio · 1 USD = {formatThb(usdToThb)}
+          </p>
         </div>
       </div>
 
@@ -414,7 +426,12 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                         <p style={{ fontSize: 18, fontWeight: 300, color: item.value !== null ? 'var(--text)' : 'var(--text-muted)', margin: 0 }}>
                           {item.value !== null ? formatCurrency(item.value, item.currency) : '—'}
                         </p>
-                        {item.initial !== null && item.initial !== undefined && item.initial > 0 && (
+                        {item.value !== null && item.currency === 'USD' && (
+                          <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                            ≈ {formatThb(item.value * usdToThb)}
+                          </p>
+                        )}
+                        {item.initial !== null && item.initial !== undefined && item.initial > 0 && item.currency === 'THB' && (
                           <p style={{ fontSize: 9, color: 'var(--text-muted)', margin: '2px 0 0' }}>
                             Initial: {formatCurrency(item.initial, item.currency)}
                           </p>
