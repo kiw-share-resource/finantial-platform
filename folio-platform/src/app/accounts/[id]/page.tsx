@@ -8,6 +8,7 @@ import { DropZone } from '@/components/upload/drop-zone'
 import { ModelSelector } from '@/components/upload/model-selector'
 import { ScanProgress } from '@/components/upload/scan-progress'
 import { ReviewTransactions } from '@/components/upload/review-transactions'
+import { AccountCharts } from '@/components/accounts/account-charts'
 
 interface Platform {
   id: string
@@ -38,6 +39,7 @@ interface Account {
   currency: string
   lastUpdated: string | null
   accountNumber: string | null
+  initialBalance: number | null
   creditLimit: number | null
   dueDate: string | null
   minPayment: number | null
@@ -460,32 +462,14 @@ export default function AccountDetailPage() {
             </div>
           </div>
 
-          {/* Monthly Income vs Expense Bar Chart */}
-          {stats.months.length > 0 && (
-            <div className="card" style={{ padding: 16, marginBottom: 20 }}>
-              <p className="label" style={{ marginBottom: 12 }}>Monthly Income vs Expense</p>
-              <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height: 120 }}>
-                {stats.months.map(([month, data]) => {
-                  const maxVal = Math.max(...stats.months.map(([, d]) => Math.max(d.income, d.expense)), 1)
-                  const incomeH = (data.income / maxVal) * 100
-                  const expenseH = (data.expense / maxVal) * 100
-                  return (
-                    <div key={month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                      <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end', height: 100 }}>
-                        <div style={{ width: 12, height: `${incomeH}%`, background: 'var(--positive)', borderRadius: '3px 3px 0 0', opacity: 0.8, minHeight: data.income > 0 ? 4 : 0 }} />
-                        <div style={{ width: 12, height: `${expenseH}%`, background: 'var(--negative)', borderRadius: '3px 3px 0 0', opacity: 0.8, minHeight: data.expense > 0 ? 4 : 0 }} />
-                      </div>
-                      <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>{month}</span>
-                    </div>
-                  )
-                })}
-              </div>
-              <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 10 }}>
-                <span style={{ fontSize: 10, color: 'var(--positive)' }}>● Income</span>
-                <span style={{ fontSize: 10, color: 'var(--negative)' }}>● Expense</span>
-              </div>
-            </div>
-          )}
+          {/* ECharts — type-specific charts */}
+          <AccountCharts
+            transactions={account.transactions}
+            accountType={account.type}
+            balance={account.balance}
+            initialBalance={account.initialBalance ?? 0}
+            creditLimit={account.creditLimit}
+          />
 
           {/* Spending Calendar */}
           {account.transactions.length > 0 && (
