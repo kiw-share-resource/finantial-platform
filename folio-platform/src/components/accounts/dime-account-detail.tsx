@@ -12,40 +12,21 @@ import { ReviewTransactions } from '@/components/upload/review-transactions'
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false })
 
-interface Platform {
-  id: string
-  name: string
-  type: string
-  brandColor: string
-}
-
+interface Platform { id: string; name: string; type: string; brandColor: string }
 interface Account {
-  id: string
-  name: string
-  balance: number
-  type: string
-  currency: string
-  initialBalance: number | null
-  lastUpdated: string | null
-  platform: Platform
+  id: string; name: string; balance: number; type: string; currency: string
+  initialBalance: number | null; lastUpdated: string | null; platform: Platform
 }
-
 interface Holding {
-  id: string
-  assetSymbol: string
-  assetName: string
-  quantity: number
-  costBasis: number
-  currency: string
-  assetType: string
-  updatedAt: string
+  id: string; assetSymbol: string; assetName: string; quantity: number
+  costBasis: number; currency: string; assetType: string; updatedAt: string
   platform: { id: string; name: string }
 }
 
-interface DimeAccountDetailProps {
-  account: Account
-  onReload: () => void
-}
+interface DimeAccountDetailProps { account: Account; onReload: () => void }
+
+type DimeSection = 'overview' | 'save' | 'usd' | 'fcd' | 'stocks' | 'upload'
+type ScanType = 'balance_thb' | 'balance_usd' | 'balance_fcd' | 'holdings' | 'transactions'
 
 const models = [
   { id: 'gemini', name: 'Gemini' },
@@ -59,54 +40,34 @@ function getColors(theme: string) {
     : { text: '#3D3531', muted: '#A09890', border: '#EDE8E3', bg: '#FAF8F5', positive: '#7A9B76', negative: '#C4786A', warning: '#C4A55A', palette: ['#7A9B76', '#C4A55A', '#8A7F76', '#C4786A', '#5A8A8A', '#9B6B8F'] }
 }
 
-// ── Determine Dime sub-type from account name ──
-function getDimeType(name: string): 'save' | 'usd' | 'fcd' | 'stock' {
-  const lower = name.toLowerCase()
-  if (lower.includes('stock') || lower.includes('etf')) return 'stock'
-  if (lower.includes('fcd')) return 'fcd'
-  if (lower.includes('usd')) return 'usd'
-  return 'save'
-}
-
 export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps) {
   const { resolvedTheme } = useTheme()
   const c = getColors(resolvedTheme)
-  const dimeType = getDimeType(account.name)
 
+  const [section, setSection] = useState<DimeSection>('overview')
   const [holdings, setHoldings] = useState<Holding[]>([])
-  const [loadingHoldings, setLoadingHoldings] = useState(false)
+  const [loadingHoldings, setLoadingHoldings] = useState(true)
 
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'preview' | 'scanning' | 'review'>('idle')
   const [selectedModel, setSelectedModel] = useState('gemini')
-  const [scanType, setScanType] = useState<'auto' | 'balance' | 'holdings' | 'transactions'>('auto')
+  const [scanType, setScanType] = useState<ScanType>('holdings')
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [filePreviews, setFilePreviews] = useState<string[]>([])
   const [scanResult, setScanResult] = useState<any>(null)
   const [scanError, setScanError] = useState('')
 
-  const SCAN_TYPES = [
-    { id: 'auto' as const, label: 'Auto Detect', desc: 'AI decides what to extract' },
-    { id: 'balance' as const, label: 'Cash Balance', desc: 'Extract current balance' },
-    { id: 'holdings' as const, label: 'Stock Holdings', desc: 'Extract portfolio positions' },
-    { id: 'transactions' as const, label: 'Transactions', desc: 'Extract buy/sell history' },
-  ]
-
-  // Load holdings for stock accounts
+  // Load holdings
   useEffect(() => {
-    if (dimeType === 'stock') {
-      setLoadingHoldings(true)
-      fetch(`/api/holdings`)
-        .then((r) => r.json())
-        .then((data) => {
-          if (Array.isArray(data)) {
-            setHoldings(data.filter((h: Holding) => h.platform.id === account.platform.id))
-          }
-        })
-        .catch(() => {})
-        .finally(() => setLoadingHoldings(false))
-    }
-  }, [dimeType, account.platform.id])
+    setLoadingHoldings(true)
+    fetch('/api/holdings')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data)) setHoldings(data.filter((h: Holding) => h.platform.id === account.platform.id))
+      })
+      .catch(() => {})
+      .finally(() => setLoadingHoldings(false))
+  }, [account.platform.id])
 
   // File previews
   useEffect(() => {
@@ -116,10 +77,15 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
   }, [uploadFiles])
 
+  // Computed values
+  const thbHoldings = holdings.filter((h) => h.currency === 'THB')
+  const usdHoldings = holdings.filter((h) => h.currency === 'USD')
+  const totalHoldingsValue = holdings.reduce((s, h) => s + h.costBasis, 0)
+  const totalPortfolio = account.balance + totalHoldingsValue
+
+  // Upload handlers
   function handleFiles(files: File[]) {
-    setUploadFiles(files)
-    setScanError('')
-    setUploadStep('preview')
+    setUploadFiles(files); setScanError(''); setUploadStep('preview')
   }
 
   async function handleScan() {
@@ -129,28 +95,17 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     formData.append('model', selectedModel)
     formData.append('platformId', account.platform.id)
     formData.append('accountId', account.id)
-    if (scanType !== 'auto') formData.append('scanType', scanType)
+    formData.append('scanType', scanType === 'holdings' || scanType === 'transactions' ? scanType : 'balance')
 
     try {
       const res = await fetch('/api/scan', { method: 'POST', body: formData })
       const data = await res.json()
       if (!res.ok) { setScanError(data.error || 'Scan failed'); setUploadStep('preview'); return }
       if (!data.holdings?.length && !data.cashBalances?.length && !data.results?.length) {
-        setScanError('No data found. Try a clearer screenshot.'); setUploadStep('preview'); return
+        setScanError('No data found. Try a clearer screenshot or different scan type.'); setUploadStep('preview'); return
       }
-      setScanResult(data)
-      setUploadStep('review')
+      setScanResult(data); setUploadStep('review')
     } catch { setScanError('Network error'); setUploadStep('preview') }
-  }
-
-  async function handleConfirmTransactions(transactions: any[]) {
-    await fetch('/api/transactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId: account.id, transactions }),
-    })
-    setUploadStep('idle'); setScanResult(null); setUploadFiles([])
-    onReload()
   }
 
   async function handleConfirmHoldings(h: any[], cash: any[]) {
@@ -159,135 +114,324 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ platformId: account.platform.id, holdings: h, cashBalances: cash }),
     })
-    setUploadStep('idle'); setScanResult(null); setUploadFiles([])
-    onReload()
-    if (dimeType === 'stock') {
-      // Reload holdings
-      const res = await fetch('/api/holdings')
-      const data = await res.json()
-      if (Array.isArray(data)) setHoldings(data.filter((x: Holding) => x.platform.id === account.platform.id))
-    }
+    resetUpload(); onReload(); reloadHoldings()
   }
 
-  const displayCurrency = account.currency || 'THB'
+  async function handleConfirmTransactions(transactions: any[]) {
+    await fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: account.id, transactions }),
+    })
+    resetUpload(); onReload()
+  }
 
-  // ── CASH TYPE (Save / USD / FCD) ──
-  if (dimeType !== 'stock') {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Balance Card */}
-        <div className="card" style={{ textAlign: 'center', padding: '28px 20px' }}>
-          <p className="label" style={{ marginBottom: 8 }}>
-            {dimeType === 'save' ? 'Savings Balance' : dimeType === 'fcd' ? 'FCD Balance' : 'USD Holding'}
+  function resetUpload() { setUploadStep('idle'); setScanResult(null); setUploadFiles([]); setScanError('') }
+
+  function reloadHoldings() {
+    fetch('/api/holdings').then((r) => r.json()).then((data) => {
+      if (Array.isArray(data)) setHoldings(data.filter((h: Holding) => h.platform.id === account.platform.id))
+    })
+  }
+
+  const SCAN_TYPE_OPTIONS: { id: ScanType; label: string; desc: string }[] = [
+    { id: 'balance_thb', label: 'Dime! Save', desc: 'Capture THB cash balance' },
+    { id: 'balance_usd', label: 'Dime! USD', desc: 'Capture USD holding balance' },
+    { id: 'balance_fcd', label: 'Dime! FCD', desc: 'Capture FCD balance (4.5% interest)' },
+    { id: 'holdings', label: 'Stock Holdings', desc: 'Capture portfolio positions' },
+    { id: 'transactions', label: 'Transactions', desc: 'Capture buy/sell history' },
+  ]
+
+  const sections: { id: DimeSection; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'stocks', label: 'Stocks' },
+    { id: 'upload', label: 'Upload' },
+  ]
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+      {/* ── Header ── */}
+      <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: account.platform.brandColor, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: '#fff' }}>Dime</span>
+        </div>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--text)' }}>{account.name}</span>
+            <span style={{ fontSize: 10, padding: '2px 8px', borderRadius: 10, background: 'var(--section-bg)', color: 'var(--text-muted)' }}>Investment</span>
+          </div>
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+            {holdings.length} holdings · {account.lastUpdated ? `Updated ${new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'No data yet'}
           </p>
-          <p style={{ fontSize: 36, fontWeight: 300, color: 'var(--text)', margin: 0, letterSpacing: -1 }}>
-            {formatCurrency(account.balance, displayCurrency)}
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <p style={{ fontSize: 24, fontWeight: 300, color: 'var(--text)', margin: 0, letterSpacing: -0.5 }}>
+            {formatThb(totalPortfolio)}
           </p>
-          {account.initialBalance !== null && account.initialBalance !== account.balance && (
-            <p style={{ fontSize: 12, color: account.balance >= account.initialBalance ? 'var(--positive)' : 'var(--negative)', marginTop: 6 }}>
-              {account.balance >= account.initialBalance ? '+' : ''}
-              {formatCurrency(account.balance - account.initialBalance, displayCurrency)} from initial
-            </p>
-          )}
-          {dimeType === 'fcd' && (
-            <div style={{ marginTop: 12, padding: '8px 16px', borderRadius: 20, background: 'var(--section-bg)', display: 'inline-block' }}>
-              <span style={{ fontSize: 12, color: 'var(--positive)', fontWeight: 500 }}>4.5% interest</span>
+          <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>Total portfolio</p>
+        </div>
+      </div>
+
+      {/* ── Section Tabs ── */}
+      <div style={{ display: 'flex', gap: 6 }}>
+        {sections.map((s) => (
+          <button key={s.id} onClick={() => setSection(s.id)}
+            className={`pill ${section === s.id ? 'pill-active' : 'pill-inactive'}`}
+            style={{ border: 'none', cursor: 'pointer' }}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ══════════ OVERVIEW ══════════ */}
+      {section === 'overview' && (
+        <>
+          {/* Cash Balances Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+            {/* Save (THB) */}
+            <div className="card" style={{ padding: 14, textAlign: 'center' }}>
+              <p className="label" style={{ marginBottom: 6 }}>Dime! Save</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
+                {formatThb(account.balance)}
+              </p>
+              <p style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4 }}>THB savings</p>
+            </div>
+
+            {/* Dime! USD */}
+            <div className="card" style={{ padding: 14, textAlign: 'center' }}>
+              <p className="label" style={{ marginBottom: 6 }}>Dime! USD</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
+                —
+              </p>
+              <p style={{ fontSize: 9, color: 'var(--text-muted)', marginTop: 4 }}>USD holding</p>
+            </div>
+
+            {/* Dime! FCD */}
+            <div className="card" style={{ padding: 14, textAlign: 'center' }}>
+              <p className="label" style={{ marginBottom: 6 }}>Dime! FCD</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>
+                —
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 4 }}>
+                <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>4.5% interest</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Stocks Summary */}
+          <div className="card" style={{ padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <p className="label" style={{ margin: 0 }}>Stock Holdings</p>
+              <button onClick={() => setSection('stocks')} style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>
+                View all →
+              </button>
+            </div>
+
+            {holdings.length === 0 && !loadingHoldings && (
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center', padding: '12px 0' }}>No holdings yet — upload a screenshot to import</p>
+            )}
+
+            {loadingHoldings && <p style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center' }}>Loading...</p>}
+
+            {holdings.length > 0 && (
+              <>
+                <p style={{ fontSize: 22, fontWeight: 300, color: 'var(--text)', margin: '0 0 12px' }}>
+                  {formatThb(totalHoldingsValue)}
+                </p>
+                {/* Top 3 holdings */}
+                {holdings.sort((a, b) => b.costBasis - a.costBasis).slice(0, 3).map((h) => (
+                  <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+                    <div>
+                      <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</span>
+                      <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 6 }}>{h.quantity} {h.assetType === 'stock' ? 'shares' : 'units'}</span>
+                    </div>
+                    <span style={{ fontSize: 12, color: 'var(--text)' }}>{formatCurrency(h.costBasis, h.currency)}</span>
+                  </div>
+                ))}
+                {holdings.length > 3 && (
+                  <p style={{ fontSize: 10, color: 'var(--text-muted)', textAlign: 'center', marginTop: 8 }}>
+                    +{holdings.length - 3} more
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Allocation Chart */}
+          {holdings.length > 0 && (
+            <div className="card" style={{ padding: 16 }}>
+              <p className="label" style={{ marginBottom: 8 }}>Portfolio Allocation</p>
+              <ReactECharts
+                style={{ height: 200 }}
+                option={{
+                  tooltip: { trigger: 'item', backgroundColor: c.text, borderWidth: 0, textStyle: { color: c.bg, fontSize: 11 }, formatter: (p: any) => `${p.name}: ${formatThb(p.value)} (${p.percent}%)` },
+                  series: [{ type: 'pie', radius: ['40%', '68%'], center: ['40%', '50%'], data: holdings.map((h) => ({ name: h.assetSymbol, value: h.costBasis })), color: c.palette, label: { show: false }, emphasis: { label: { show: true, fontSize: 12, color: c.text } } }],
+                  legend: { orient: 'vertical', right: 10, top: 'center', textStyle: { color: c.muted, fontSize: 10 }, itemWidth: 8, itemHeight: 8, itemGap: 6 },
+                }}
+              />
             </div>
           )}
-          {account.lastUpdated && (
-            <p style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 8 }}>
-              Last updated: {new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-            </p>
+
+          {/* Quick Upload */}
+          <button onClick={() => setSection('upload')} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', alignSelf: 'center', padding: '8px 20px' }}>
+            Upload Screenshot
+          </button>
+        </>
+      )}
+
+      {/* ══════════ STOCKS ══════════ */}
+      {section === 'stocks' && (
+        <>
+          {thbHoldings.length > 0 && (
+            <div>
+              <p className="label" style={{ marginBottom: 8 }}>THB Holdings</p>
+              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                {thbHoldings.map((h, i) => (
+                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', gap: 12, borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{h.assetName} · {h.quantity} units</div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: 13, color: 'var(--text)' }}>{formatThb(h.costBasis)}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{h.assetType}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
-        </div>
 
-        {/* Quick Info */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-          <div className="card" style={{ padding: 14 }}>
-            <p className="label" style={{ marginBottom: 4 }}>Currency</p>
-            <p style={{ fontSize: 18, fontWeight: 400, color: 'var(--text)', margin: 0 }}>{displayCurrency}</p>
-          </div>
-          <div className="card" style={{ padding: 14 }}>
-            <p className="label" style={{ marginBottom: 4 }}>Account Type</p>
-            <p style={{ fontSize: 14, fontWeight: 400, color: 'var(--text)', margin: 0 }}>
-              {dimeType === 'save' ? 'Dime! Save' : dimeType === 'fcd' ? 'Dime! FCD' : 'Dime! USD'}
-            </p>
-          </div>
-        </div>
+          {usdHoldings.length > 0 && (
+            <div>
+              <p className="label" style={{ marginBottom: 8 }}>USD Holdings</p>
+              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                {usdHoldings.map((h, i) => (
+                  <div key={h.id} style={{ display: 'flex', alignItems: 'center', padding: '12px 16px', gap: 12, borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{h.assetName} · {h.quantity} shares</div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: 13, color: 'var(--text)' }}>{formatCurrency(h.costBasis, 'USD')}</div>
+                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{h.assetType}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        {/* Upload to Update Balance */}
-        <div className="card" style={{ padding: 16 }}>
-          <p className="label" style={{ marginBottom: 12 }}>Update Balance</p>
+          {holdings.length === 0 && !loadingHoldings && (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>No holdings yet</p>
+              <button onClick={() => { setSection('upload'); setScanType('holdings') }} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
+                Upload portfolio screenshot
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ══════════ UPLOAD ══════════ */}
+      {section === 'upload' && (
+        <div className="card" style={{ padding: 20 }}>
+          <p style={{ fontSize: 15, fontWeight: 500, color: 'var(--text)', margin: '0 0 16px' }}>Upload Screenshot</p>
 
           {uploadStep === 'idle' && (
             <>
-              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-                Capture a screenshot showing your current balance
-              </p>
-              <DropZone onFiles={handleFiles} accept="image/*" platformType="investment" />
-              <div style={{ marginTop: 12 }}>
-                <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
-              <div style={{ marginTop: 10 }}>
-                <p className="label" style={{ marginBottom: 6 }}>Scan Type</p>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {SCAN_TYPES.map((t) => (
+              {/* Scan Type Selection */}
+              <div style={{ marginBottom: 16 }}>
+                <p className="label" style={{ marginBottom: 8 }}>What are you scanning?</p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {SCAN_TYPE_OPTIONS.map((t) => (
                     <button
                       key={t.id}
-                      type="button"
                       onClick={() => setScanType(t.id)}
-                      className={`pill ${scanType === t.id ? 'pill-active' : 'pill-inactive'}`}
-                      style={{ border: 'none', cursor: 'pointer', fontSize: 11 }}
-                      title={t.desc}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px',
+                        borderRadius: 8, width: '100%', textAlign: 'left',
+                        border: scanType === t.id ? '2px solid var(--text)' : '1px solid var(--border)',
+                        background: scanType === t.id ? 'var(--section-bg)' : 'var(--card)',
+                        cursor: 'pointer',
+                      }}
                     >
-                      {t.label}
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: scanType === t.id ? 500 : 400, color: 'var(--text)' }}>{t.label}</div>
+                        <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{t.desc}</div>
+                      </div>
+                      <div style={{
+                        width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
+                        border: scanType === t.id ? 'none' : '1.5px solid var(--border)',
+                        background: scanType === t.id ? 'var(--text)' : 'transparent',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        {scanType === t.id && <span style={{ color: 'var(--bg)', fontSize: 9, fontWeight: 700 }}>✓</span>}
+                      </div>
                     </button>
                   ))}
                 </div>
               </div>
+
+              <DropZone onFiles={handleFiles} accept="image/*" platformType="investment" />
+
+              <div style={{ marginTop: 12 }}>
+                <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
               </div>
             </>
           )}
 
           {uploadStep === 'preview' && (
             <div>
-              {filePreviews.map((url, i) => url && (
-                <div key={i} style={{ borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', marginBottom: 8 }}>
-                  <img src={url} alt="" style={{ width: '100%', maxHeight: 200, objectFit: 'contain', display: 'block', background: 'var(--section-bg)' }} />
-                  <div style={{ padding: '6px 10px', display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{uploadFiles[i]?.name}</span>
-                    <button onClick={() => { setUploadFiles([]); setUploadStep('idle') }} style={{ fontSize: 11, color: 'var(--negative)', background: 'none', border: 'none', cursor: 'pointer' }}>Remove</button>
-                  </div>
-                </div>
-              ))}
-              {scanError && <p style={{ fontSize: 12, color: 'var(--negative)', margin: '8px 0' }}>{scanError}</p>}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-                <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
-              <div style={{ marginTop: 10 }}>
-                <p className="label" style={{ marginBottom: 6 }}>Scan Type</p>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {SCAN_TYPES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setScanType(t.id)}
-                      className={`pill ${scanType === t.id ? 'pill-active' : 'pill-inactive'}`}
-                      style={{ border: 'none', cursor: 'pointer', fontSize: 11 }}
-                      title={t.desc}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
+              {/* Selected scan type badge */}
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="label" style={{ margin: 0 }}>Scanning:</span>
+                <span style={{ fontSize: 12, color: 'var(--text)', fontWeight: 500 }}>
+                  {SCAN_TYPE_OPTIONS.find((t) => t.id === scanType)?.label}
+                </span>
+                <button onClick={() => { setUploadStep('idle') }} style={{ fontSize: 10, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>change</button>
               </div>
-                <button onClick={handleScan} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
-                  Scan
+
+              {/* Thumbnails */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                {filePreviews.map((url, i) => url && (
+                  <div key={i} style={{ width: 100, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)' }}>
+                    <img src={url} alt="" style={{ width: '100%', height: 70, objectFit: 'cover', display: 'block' }} />
+                    <div style={{ padding: 3, textAlign: 'center' }}>
+                      <button onClick={() => {
+                        const next = uploadFiles.filter((_, j) => j !== i)
+                        if (next.length === 0) { setUploadStep('idle'); setUploadFiles([]) }
+                        else setUploadFiles(next)
+                      }} style={{ fontSize: 9, color: 'var(--negative)', background: 'none', border: 'none', cursor: 'pointer' }}>Remove</button>
+                    </div>
+                  </div>
+                ))}
+                <label style={{
+                  width: 100, height: 90, borderRadius: 6, border: '1.5px dashed var(--border)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                  fontSize: 10, color: 'var(--text-muted)',
+                }}>
+                  + More
+                  <input type="file" accept="image/*" multiple onChange={(e) => {
+                    setUploadFiles([...uploadFiles, ...Array.from(e.target.files || [])])
+                  }} style={{ display: 'none' }} />
+                </label>
+              </div>
+
+              {scanError && <p style={{ fontSize: 12, color: 'var(--negative)', margin: '8px 0' }}>{scanError}</p>}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+                <button onClick={() => { resetUpload() }} style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
+                <button onClick={handleScan} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', padding: '8px 16px' }}>
+                  Scan {uploadFiles.length} screenshot{uploadFiles.length !== 1 ? 's' : ''}
                 </button>
               </div>
             </div>
           )}
 
           {uploadStep === 'scanning' && (
-            <ScanProgress modelName={models.find((m) => m.id === selectedModel)?.name || ''} fileName={uploadFiles[0]?.name || ''} />
+            <ScanProgress modelName={models.find((m) => m.id === selectedModel)?.name || ''} fileName={`${uploadFiles.length} screenshot${uploadFiles.length !== 1 ? 's' : ''}`} />
           )}
 
           {uploadStep === 'review' && scanResult?.type === 'holdings' && (
@@ -296,209 +440,20 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
               cashBalances={scanResult.cashBalances || []}
               holdingDedup={scanResult.holdingDedup || []}
               onConfirm={handleConfirmHoldings}
-              onCancel={() => { setUploadStep('idle'); setScanResult(null); setUploadFiles([]) }}
+              onCancel={resetUpload}
             />
           )}
+
           {uploadStep === 'review' && scanResult?.type === 'transactions' && (
             <ReviewTransactions
               results={scanResult.results || []}
               onConfirm={handleConfirmTransactions}
-              onCancel={() => { setUploadStep('idle'); setScanResult(null); setUploadFiles([]) }}
+              onCancel={resetUpload}
               onRescan={() => setUploadStep('preview')}
             />
           )}
         </div>
-      </div>
-    )
-  }
-
-  // ── STOCK TYPE ──
-  const thbHoldings = holdings.filter((h) => h.currency === 'THB')
-  const usdHoldings = holdings.filter((h) => h.currency === 'USD')
-  const totalCost = holdings.reduce((s, h) => s + h.costBasis, 0)
-
-  // Allocation data for donut
-  const allocationData = holdings.map((h) => ({ name: h.assetSymbol, value: h.costBasis }))
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Portfolio Summary */}
-      <div className="card" style={{ textAlign: 'center', padding: '24px 20px' }}>
-        <p className="label" style={{ marginBottom: 8 }}>Dime Stocks Portfolio</p>
-        <p style={{ fontSize: 32, fontWeight: 300, color: 'var(--text)', margin: 0, letterSpacing: -1 }}>
-          {formatThb(totalCost)}
-        </p>
-        <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-          {holdings.length} holding{holdings.length !== 1 ? 's' : ''}
-        </p>
-      </div>
-
-      {/* Allocation Chart */}
-      {holdings.length > 0 && (
-        <div className="card" style={{ padding: 16 }}>
-          <p className="label" style={{ marginBottom: 8 }}>Allocation</p>
-          <ReactECharts
-            style={{ height: 200 }}
-            option={{
-              tooltip: {
-                trigger: 'item', backgroundColor: c.text, borderWidth: 0,
-                textStyle: { color: c.bg, fontSize: 11 },
-                formatter: (p: any) => `${p.name}: ${formatThb(p.value)} (${p.percent}%)`,
-              },
-              series: [{
-                type: 'pie', radius: ['40%', '68%'], center: ['40%', '50%'],
-                data: allocationData, color: c.palette,
-                label: { show: false },
-                emphasis: { label: { show: true, fontSize: 12, color: c.text } },
-              }],
-              legend: {
-                orient: 'vertical', right: 10, top: 'center',
-                textStyle: { color: c.muted, fontSize: 10 }, itemWidth: 8, itemHeight: 8, itemGap: 6,
-              },
-            }}
-          />
-        </div>
       )}
-
-      {/* Holdings List */}
-      {loadingHoldings && <p style={{ color: 'var(--text-muted)', fontSize: 13, textAlign: 'center' }}>Loading holdings...</p>}
-
-      {thbHoldings.length > 0 && (
-        <div>
-          <p className="label" style={{ marginBottom: 8 }}>THB Holdings</p>
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-            {thbHoldings.map((h, i) => (
-              <div key={h.id} style={{
-                display: 'flex', alignItems: 'center', padding: '12px 16px', gap: 12,
-                borderTop: i > 0 ? '1px solid var(--border)' : 'none',
-              }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{h.assetType} · {h.quantity} units</div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 13, color: 'var(--text)' }}>{formatThb(h.costBasis)}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {usdHoldings.length > 0 && (
-        <div>
-          <p className="label" style={{ marginBottom: 8 }}>USD Holdings</p>
-          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-            {usdHoldings.map((h, i) => (
-              <div key={h.id} style={{
-                display: 'flex', alignItems: 'center', padding: '12px 16px', gap: 12,
-                borderTop: i > 0 ? '1px solid var(--border)' : 'none',
-              }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 2 }}>{h.assetType} · {h.quantity} shares</div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 13, color: 'var(--text)' }}>{formatCurrency(h.costBasis, 'USD')}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {holdings.length === 0 && !loadingHoldings && (
-        <div className="card" style={{ textAlign: 'center', padding: '24px 20px' }}>
-          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>No holdings yet</p>
-        </div>
-      )}
-
-      {/* Upload Screenshots */}
-      <div className="card" style={{ padding: 16 }}>
-        <p className="label" style={{ marginBottom: 12 }}>
-          {holdings.length > 0 ? 'Update Holdings' : 'Import Holdings'}
-        </p>
-
-        {uploadStep === 'idle' && (
-          <>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-              Capture screenshots of your Dime stock portfolio
-            </p>
-            <DropZone onFiles={handleFiles} accept="image/*" platformType="investment" />
-            <div style={{ marginTop: 12 }}>
-              <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
-              <div style={{ marginTop: 10 }}>
-                <p className="label" style={{ marginBottom: 6 }}>Scan Type</p>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {SCAN_TYPES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setScanType(t.id)}
-                      className={`pill ${scanType === t.id ? 'pill-active' : 'pill-inactive'}`}
-                      style={{ border: 'none', cursor: 'pointer', fontSize: 11 }}
-                      title={t.desc}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </>
-        )}
-
-        {uploadStep === 'preview' && (
-          <div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-              {filePreviews.map((url, i) => url && (
-                <div key={i} style={{ width: 120, borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                  <img src={url} alt="" style={{ width: '100%', height: 80, objectFit: 'cover', display: 'block' }} />
-                  <div style={{ padding: 4, textAlign: 'center' }}>
-                    <button onClick={() => {
-                      const next = uploadFiles.filter((_, j) => j !== i)
-                      if (next.length === 0) { setUploadStep('idle'); setUploadFiles([]) }
-                      else setUploadFiles(next)
-                    }} style={{ fontSize: 9, color: 'var(--negative)', background: 'none', border: 'none', cursor: 'pointer' }}>Remove</button>
-                  </div>
-                </div>
-              ))}
-              <label style={{
-                width: 120, height: 100, borderRadius: 6, border: '1.5px dashed var(--border)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                fontSize: 11, color: 'var(--text-muted)',
-              }}>
-                + More
-                <input type="file" accept="image/*" multiple onChange={(e) => {
-                  const more = Array.from(e.target.files || [])
-                  setUploadFiles([...uploadFiles, ...more])
-                }} style={{ display: 'none' }} />
-              </label>
-            </div>
-            {scanError && <p style={{ fontSize: 12, color: 'var(--negative)', margin: '8px 0' }}>{scanError}</p>}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <button onClick={() => { setUploadStep('idle'); setUploadFiles([]) }} style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
-              <button onClick={handleScan} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
-                Scan {uploadFiles.length} screenshot{uploadFiles.length !== 1 ? 's' : ''}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {uploadStep === 'scanning' && (
-          <ScanProgress modelName={models.find((m) => m.id === selectedModel)?.name || ''} fileName={`${uploadFiles.length} screenshot${uploadFiles.length !== 1 ? 's' : ''}`} />
-        )}
-
-        {uploadStep === 'review' && scanResult && (
-          <ReviewHoldings
-            holdings={scanResult.holdings || []}
-            cashBalances={scanResult.cashBalances || []}
-            holdingDedup={scanResult.holdingDedup || []}
-            onConfirm={handleConfirmHoldings}
-            onCancel={() => { setUploadStep('idle'); setScanResult(null); setUploadFiles([]) }}
-          />
-        )}
-      </div>
     </div>
   )
 }
