@@ -57,20 +57,25 @@ export async function PATCH(
   const body = await request.json()
   const { balance, initialBalance, subBalances, dueDate, minPayment, lastUpdated } = body
 
-  const account = await db.account.update({
-    where: { id },
-    data: {
-      ...(balance !== undefined && { balance }),
-      ...(initialBalance !== undefined && { initialBalance }),
-      ...(subBalances !== undefined && { subBalances }),
-      ...(dueDate !== undefined && { dueDate: dueDate ? new Date(dueDate) : null }),
-      ...(minPayment !== undefined && { minPayment }),
-      ...(lastUpdated !== undefined && { lastUpdated: new Date(lastUpdated) }),
-    },
-    include: { platform: true },
-  })
+  try {
+    const account = await db.account.update({
+      where: { id },
+      data: {
+        ...(balance !== undefined && { balance }),
+        ...(initialBalance !== undefined && { initialBalance }),
+        ...(subBalances !== undefined && { subBalances }),
+        ...(dueDate !== undefined && { dueDate: dueDate ? new Date(dueDate) : null }),
+        ...(minPayment !== undefined && { minPayment }),
+        ...(lastUpdated !== undefined && { lastUpdated: new Date(lastUpdated) }),
+      },
+      include: { platform: true },
+    })
 
-  return NextResponse.json(account)
+    return NextResponse.json(account)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update account'
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
 }
 
 export async function DELETE(

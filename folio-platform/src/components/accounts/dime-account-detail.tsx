@@ -239,26 +239,38 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
   function resetUpload() { setUploadStep('idle'); setScanResult(null); setUploadFiles([]); setScanError('') }
 
+  const [balanceError, setBalanceError] = useState('')
+
   async function handleSetInitialBalance(type: string) {
     if (!editValue) return
     setSavingBalance(true)
+    setBalanceError('')
     const val = parseFloat(editValue)
 
+    let body: Record<string, unknown>
     if (type === 'save') {
-      await fetch(`/api/accounts/${account.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ balance: val, initialBalance: val }),
-      })
+      body = { balance: val, initialBalance: val }
     } else {
-      // USD and FCD: store in subBalances JSON on the same account
-      const currentSub = account.subBalances || {}
-      const updatedSub = { ...currentSub, [type]: val }
-      await fetch(`/api/accounts/${account.id}`, {
+      const currentSub = subBalances
+      body = { subBalances: { ...currentSub, [type]: val } }
+    }
+
+    try {
+      const res = await fetch(`/api/accounts/${account.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subBalances: updatedSub }),
+        body: JSON.stringify(body),
       })
+      if (!res.ok) {
+        const data = await res.json()
+        setBalanceError(data.error || 'Failed to save')
+        setSavingBalance(false)
+        return
+      }
+    } catch {
+      setBalanceError('Network error')
+      setSavingBalance(false)
+      return
     }
 
     setSavingBalance(false)
@@ -400,12 +412,15 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                         {savingBalance ? '...' : 'Set Initial'}
                       </button>
                       <button
-                        onClick={() => { setEditingBalance(null); setEditValue('') }}
+                        onClick={() => { setEditingBalance(null); setEditValue(''); setBalanceError('') }}
                         style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
                       >
                         Cancel
                       </button>
                     </div>
+                    {balanceError && (
+                      <p style={{ fontSize: 11, color: 'var(--negative)', margin: '6px 0 0' }}>{balanceError}</p>
+                    )}
                   </div>
                 ) : (
                   /* Display mode */
