@@ -5,10 +5,11 @@ import type { ExtractedCash, ExtractedHolding } from '@/types'
 interface ReviewHoldingsProps {
   holdings: ExtractedHolding[]
   cashBalances?: ExtractedCash[]
+  holdingDedup?: { ticker: string; isUpdate: boolean }[]
   existingTickers?: string[] // to show new vs update badge
-  onConfirm: () => void
+  onConfirm: (holdings: ExtractedHolding[], cashBalances: ExtractedCash[]) => void
   onCancel: () => void
-  onRescan: () => void
+  onRescan?: () => void
 }
 
 function fmt(amount: number, currency: string) {
@@ -95,11 +96,20 @@ function HoldingRow({
 export function ReviewHoldings({
   holdings,
   cashBalances = [],
+  holdingDedup = [],
   existingTickers = [],
   onConfirm,
   onCancel,
   onRescan,
 }: ReviewHoldingsProps) {
+  // Merge dedup info into existingTickers for badge display
+  const knownTickers = existingTickers.length > 0
+    ? existingTickers
+    : holdingDedup.filter((d) => d.isUpdate).map((d) => d.ticker)
+
+  function handleConfirm() {
+    onConfirm(holdings, cashBalances)
+  }
   // Group by currency
   const byCurrency = holdings.reduce<Record<string, ExtractedHolding[]>>((acc, h) => {
     const key = h.currency
@@ -133,7 +143,7 @@ export function ReviewHoldings({
               <div key={h.ticker}>
                 <HoldingRow
                   holding={h}
-                  isNew={!existingTickers.includes(h.ticker)}
+                  isNew={!knownTickers.includes(h.ticker)}
                 />
                 {i < byCurrency[currency].length - 1 && (
                   <div className="divider" />
@@ -213,7 +223,7 @@ export function ReviewHoldings({
           Re-scan
         </button>
         <button
-          onClick={onConfirm}
+          onClick={handleConfirm}
           style={{
             padding: '8px 16px',
             fontSize: '13px',
@@ -225,7 +235,8 @@ export function ReviewHoldings({
             cursor: 'pointer',
           }}
         >
-          Update all holdings
+          Import {holdings.length} holding{holdings.length !== 1 ? 's' : ''}
+          {cashBalances.length > 0 ? ` + ${cashBalances.length} cash` : ''}
         </button>
       </div>
     </div>
