@@ -26,7 +26,7 @@ interface Holding {
 interface DimeAccountDetailProps { account: Account; onReload: () => void }
 
 type DimeSection = 'overview' | 'save' | 'usd' | 'fcd' | 'stocks' | 'upload'
-type ScanType = 'balance_thb' | 'balance_usd' | 'balance_fcd' | 'holdings' | 'transactions'
+type ScanType = 'balance_thb' | 'balance_usd' | 'balance_fcd' | 'transactions'
 
 const models = [
   { id: 'gemini', name: 'Gemini' },
@@ -56,7 +56,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'preview' | 'scanning' | 'review'>('idle')
   const [selectedModel, setSelectedModel] = useState('gemini')
-  const [scanType, setScanType] = useState<ScanType>('holdings')
+  const [scanType, setScanType] = useState<ScanType>('transactions')
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [filePreviews, setFilePreviews] = useState<string[]>([])
   const [scanResult, setScanResult] = useState<any>(null)
@@ -195,8 +195,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     { id: 'balance_thb', label: 'Dime! Save', desc: 'Capture deposit/withdrawal transactions', icon: '฿' },
     { id: 'balance_usd', label: 'Dime! USD', desc: 'Capture USD transactions', icon: '$' },
     { id: 'balance_fcd', label: 'Dime! FCD', desc: 'Capture FCD transactions', icon: '$' },
-    { id: 'holdings', label: 'Stock Portfolio', desc: 'Capture current stock positions from screenshot', icon: '◈' },
-    { id: 'transactions', label: 'Stock Orders', desc: 'Capture buy/sell order history', icon: '↕' },
+    { id: 'transactions', label: 'Stock Orders', desc: 'Capture buy/sell order screenshots to add stocks', icon: '↕' },
   ]
 
   const sections: { id: DimeSection; label: string }[] = [
@@ -252,28 +251,25 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>1</div>
                   <div>
-                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Import your stock portfolio</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Go to Upload → Stock Portfolio → capture screenshot of your current holdings</p>
+                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Set initial balances</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Click "Set Initial" on Dime! Save, USD, FCD below to enter your current balance</p>
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>2</div>
                   <div>
-                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Set initial balances</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Click "Set Initial" on each Dime! account below to enter your current balance</p>
+                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Add stocks via order screenshots</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Go to Upload → Stock Orders → capture your buy/sell order confirmations</p>
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                   <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>3</div>
                   <div>
-                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Capture transactions going forward</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Upload screenshots of deposits, withdrawals, and stock orders to keep everything updated</p>
+                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Keep uploading</p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Capture deposits, withdrawals, and new orders to keep everything up to date</p>
                   </div>
                 </div>
               </div>
-              <button onClick={() => { setSection('upload'); setScanType('holdings') }} className="pill pill-active" style={{ border: 'none', cursor: 'pointer', marginTop: 14, fontSize: 12 }}>
-                Start: Import Stock Portfolio
-              </button>
             </div>
           )}
 
@@ -481,8 +477,8 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
           {holdings.length === 0 && !loadingHoldings && (
             <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>No holdings yet</p>
-              <button onClick={() => { setSection('upload'); setScanType('holdings') }} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
-                Upload portfolio screenshot
+              <button onClick={() => { setSection('upload'); setScanType('transactions') }} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
+                Upload order screenshot
               </button>
             </div>
           )}
