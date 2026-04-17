@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { formatThb } from '@/lib/currency'
@@ -21,8 +21,13 @@ interface Transaction {
   date: string
   description: string
   amount: number
+  category?: string | null
   foreignCurrency?: string | null
+  foreignAmount?: number | null
   fxRate?: number | null
+  fxFee?: number | null
+  source: string
+  createdAt: string
 }
 
 interface Account {
@@ -30,14 +35,20 @@ interface Account {
   name: string
   balance: number
   type: string
+  currency: string
   lastUpdated: string | null
   creditLimit: number | null
   dueDate: string | null
+  minPayment: number | null
+  createdAt: string
   platform: Platform
   transactions: Transaction[]
 }
 
 type Filter = 'all' | 'in' | 'out'
+type Tab = 'overview' | 'activity' | 'upload'
+
+// ── Helpers ──────────────────────────────────────────────
 
 function groupByDate(transactions: Transaction[]): Record<string, Transaction[]> {
   const groups: Record<string, Transaction[]> = {}
@@ -46,7 +57,6 @@ function groupByDate(transactions: Transaction[]): Record<string, Transaction[]>
       weekday: 'short',
       month: 'short',
       day: 'numeric',
-      year: 'numeric',
     })
     if (!groups[date]) groups[date] = []
     groups[date].push(txn)
@@ -54,11 +64,27 @@ function groupByDate(transactions: Transaction[]): Record<string, Transaction[]>
   return groups
 }
 
+function groupByMonth(transactions: Transaction[]): Record<string, { income: number; expense: number }> {
+  const months: Record<string, { income: number; expense: number }> = {}
+  for (const txn of transactions) {
+    const month = new Date(txn.date).toLocaleDateString('en-US', { month: 'short', year: '2-digit' })
+    if (!months[month]) months[month] = { income: 0, expense: 0 }
+    if (txn.amount > 0) months[month].income += txn.amount
+    else months[month].expense += Math.abs(txn.amount)
+  }
+  return months
+}
+
+// ── Main Component ───────────────────────────────────────
+
 export default function AccountDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [account, setAccount] = useState<Account | null>(null)
   const [loading, setLoading] = useState(true)
+  const [tab, setTab] = useState<Tab>('overview')
   const [filter, setFilter] = useState<Filter>('all')
+
+  // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'upload' | 'scanning' | 'review'>('idle')
   const [selectedModel, setSelectedModel] = useState('gemini')
   const [scanResult, setScanResult] = useState<any>(null)
@@ -71,6 +97,34 @@ export default function AccountDetailPage() {
     { id: 'ollama', name: 'Ollama' },
   ]
 
+  function loadAccount() {
+    if (!id) return
+    fetch(`/api/accounts/${id}`)
+      .then((r) => r.json())
+      .then((data) => { if (data?.id) setAccount(data) })
+      .catch(() => {})
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => { loadAccount() }, [id])
+
+  // Computed stats
+  const stats = useMemo(() => {
+    if (!account) return null
+    const txns = account.transactions
+    const totalIncome = txns.filter((t) => t.amount > 0).reduce((s, t) => s + t.amount, 0)
+    const totalExpense = txns.filter((t) => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0)
+    const txnCount = txns.length
+    const avgTransaction = txnCount > 0 ? (totalIncome + totalExpense) / txnCount : 0
+    const largestIncome = txns.filter((t) => t.amount > 0).sort((a, b) => b.amount - a.amount)[0]
+    const largestExpense = txns.filter((t) => t.amount < 0).sort((a, b) => a.amount - b.amount)[0]
+    const monthlyData = groupByMonth(txns)
+    const months = Object.entries(monthlyData)
+
+    return { totalIncome, totalExpense, txnCount, avgTransaction, largestIncome, largestExpense, months, monthlyData }
+  }, [account])
+
+  // Upload handlers
   async function handleUploadFiles(files: File[]) {
     if (!account) return
     setUploadFiles(files)
@@ -86,17 +140,15 @@ export default function AccountDetailPage() {
     try {
       const res = await fetch('/api/scan', { method: 'POST', body: formData })
       const data = await res.json()
-
       if (!res.ok) {
         setScanError(data.error || `Scan failed (${res.status})`)
         setUploadStep('upload')
         return
       }
-
       setScanResult(data)
       setUploadStep('review')
     } catch (err) {
-      setScanError(err instanceof Error ? err.message : 'Network error — could not reach scanner')
+      setScanError(err instanceof Error ? err.message : 'Network error')
       setUploadStep('upload')
     }
   }
@@ -106,335 +158,373 @@ export default function AccountDetailPage() {
     await fetch('/api/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        accountId: account.id,
-        transactions,
-        metadata: scanResult?.metadata,
-      }),
+      body: JSON.stringify({ accountId: account.id, transactions, metadata: scanResult?.metadata }),
     })
-    // Reload account data
     setUploadStep('idle')
     setScanResult(null)
     setUploadFiles([])
-    fetch(`/api/accounts/${id}`)
-      .then((r) => r.json())
-      .then((data) => { if (data?.id) setAccount(data) })
+    setTab('activity')
+    loadAccount()
   }
 
-  useEffect(() => {
-    if (!id) return
-    fetch(`/api/accounts/${id}`)
-      .then((r) => r.json())
-      .then((data) => {
-        if (data && data.id) setAccount(data)
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [id])
-
   if (loading) {
-    return (
-      <div style={{ paddingTop: '40px', textAlign: 'center' }}>
-        <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Loading…</p>
-      </div>
-    )
+    return <div style={{ paddingTop: 40, textAlign: 'center' }}><p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Loading...</p></div>
   }
 
   if (!account) {
     return (
-      <div style={{ paddingTop: '40px', textAlign: 'center' }}>
-        <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Account not found.</p>
-        <Link
-          href="/accounts"
-          style={{ fontSize: '13px', color: 'var(--text-muted)', textDecoration: 'none' }}
-        >
-          ← Accounts
-        </Link>
+      <div style={{ paddingTop: 40, textAlign: 'center' }}>
+        <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>Account not found.</p>
+        <Link href="/accounts" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>← Accounts</Link>
       </div>
     )
   }
 
+  const isCreditCard = account.type === 'credit_card'
+  const utilization = isCreditCard && account.creditLimit ? Math.round((Math.abs(account.balance) / account.creditLimit) * 100) : null
   const filteredTransactions = account.transactions.filter((txn) => {
     if (filter === 'in') return txn.amount > 0
     if (filter === 'out') return txn.amount < 0
     return true
   })
-
   const grouped = groupByDate(filteredTransactions)
-  const dateKeys = Object.keys(grouped)
 
   return (
-    <div style={{ maxWidth: '600px', margin: '0 auto' }}>
+    <div style={{ maxWidth: 700, margin: '0 auto' }}>
       {/* Back link */}
-      <Link
-        href="/accounts"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          fontSize: '13px',
-          color: 'var(--text-muted)',
-          textDecoration: 'none',
-          marginBottom: '20px',
-        }}
-      >
+      <Link href="/accounts" style={{ display: 'inline-flex', alignItems: 'center', fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none', marginBottom: 16 }}>
         ← Accounts
       </Link>
 
-      {/* Account header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '28px' }}>
-        {/* Brand badge */}
-        <div
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: '12px',
-            backgroundColor: account.platform.brandColor,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <span
-            style={{
-              fontSize: '16px',
-              fontWeight: 700,
-              color: '#fff',
-              lineHeight: 1,
-            }}
-          >
-            {account.platform.name.charAt(0).toUpperCase()}
+      {/* ── Account Header ── */}
+      <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: account.platform.brandColor, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span style={{ fontSize: account.platform.name.length <= 3 ? 16 : 12, fontWeight: 700, color: '#fff' }}>
+            {account.platform.name.length <= 4 ? account.platform.name : account.platform.name.slice(0, 4)}
           </span>
         </div>
-
-        {/* Name + balance */}
-        <div>
-          <p
-            style={{
-              fontSize: '14px',
-              color: 'var(--text-muted)',
-              margin: '0 0 2px',
-            }}
-          >
+        <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 16, fontWeight: 500, color: 'var(--text)' }}>{account.name}</span>
+            <span style={{
+              fontSize: 10, padding: '2px 8px', borderRadius: 10,
+              background: isCreditCard ? 'var(--warning-bg)' : 'var(--section-bg)',
+              color: isCreditCard ? 'var(--negative)' : 'var(--text-muted)',
+            }}>
+              {isCreditCard ? 'Credit' : account.type === 'cash' ? 'Investment' : 'Savings'}
+            </span>
+          </div>
+          <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>
             {account.platform.name}
+            {account.lastUpdated && ` · Updated ${new Date(account.lastUpdated).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
           </p>
-          <p
-            style={{
-              fontSize: '15px',
-              fontWeight: 500,
-              color: 'var(--text)',
-              margin: '0 0 4px',
-            }}
-          >
-            {account.name}
-          </p>
-          <p
-            style={{
-              fontSize: '24px',
-              fontWeight: 300,
-              color: 'var(--text)',
-              margin: 0,
-              letterSpacing: '-0.5px',
-            }}
-          >
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <p style={{ fontSize: 28, fontWeight: 300, color: account.balance < 0 ? 'var(--negative)' : 'var(--text)', margin: 0, letterSpacing: -0.5 }}>
             {formatThb(account.balance)}
           </p>
+          {isCreditCard && account.creditLimit && (
+            <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Limit: {formatThb(account.creditLimit)}</p>
+          )}
         </div>
       </div>
 
-      {/* Filter pills */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
-        {(['all', 'in', 'out'] as Filter[]).map((f) => (
+      {/* Credit card utilization bar */}
+      {isCreditCard && utilization !== null && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ height: 4, borderRadius: 2, background: 'var(--border)', overflow: 'hidden' }}>
+            <div style={{ height: '100%', width: `${Math.min(utilization, 100)}%`, background: utilization > 80 ? 'var(--negative)' : 'var(--warning)', borderRadius: 2 }} />
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 4 }}>
+            <span style={{ fontSize: 11, color: utilization > 80 ? 'var(--negative)' : 'var(--text-muted)' }}>{utilization}% used</span>
+            {account.dueDate && (
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Due {new Date(account.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Tab Navigation ── */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
+        {([
+          { id: 'overview' as Tab, label: 'Overview' },
+          { id: 'activity' as Tab, label: 'Activity Log' },
+          { id: 'upload' as Tab, label: 'Upload' },
+        ]).map((t) => (
           <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={filter === f ? 'pill pill-active' : 'pill pill-inactive'}
-            style={{
-              border: 'none',
-              cursor: 'pointer',
-              textTransform: 'capitalize',
-            }}
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`pill ${tab === t.id ? 'pill-active' : 'pill-inactive'}`}
+            style={{ border: 'none', cursor: 'pointer' }}
           >
-            {f === 'all' ? 'All' : f === 'in' ? 'In' : 'Out'}
+            {t.label}
+            {t.id === 'activity' && account.transactions.length > 0 && (
+              <span style={{ marginLeft: 4, fontSize: 10, opacity: 0.7 }}>{account.transactions.length}</span>
+            )}
           </button>
         ))}
       </div>
 
-      {/* Transaction list */}
-      {filteredTransactions.length === 0 ? (
-        <div
-          style={{
-            textAlign: 'center',
-            padding: '40px 20px',
-            color: 'var(--text-muted)',
-            fontSize: '14px',
-          }}
-        >
-          No transactions found.
-        </div>
-      ) : (
-        <div style={{ marginBottom: '28px' }}>
-          {dateKeys.map((date) => (
-            <div key={date} style={{ marginBottom: '4px' }}>
-              {/* Date section header */}
-              <div
-                style={{
-                  padding: '6px 12px',
-                  backgroundColor: 'var(--section-bg)',
-                  borderRadius: '6px',
-                  marginBottom: '2px',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '11px',
-                    fontWeight: 500,
-                    color: 'var(--text-muted)',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.5px',
-                  }}
-                >
-                  {date}
-                </span>
-              </div>
+      {/* ══════════════ OVERVIEW TAB ══════════════ */}
+      {tab === 'overview' && stats && (
+        <div>
+          {/* Stat Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 20 }}>
+            <div className="card" style={{ padding: 14 }}>
+              <p className="label" style={{ marginBottom: 4 }}>Total Income</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--positive)', margin: 0 }}>{formatThb(stats.totalIncome)}</p>
+            </div>
+            <div className="card" style={{ padding: 14 }}>
+              <p className="label" style={{ marginBottom: 4 }}>Total Expense</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--negative)', margin: 0 }}>{formatThb(stats.totalExpense)}</p>
+            </div>
+            <div className="card" style={{ padding: 14 }}>
+              <p className="label" style={{ marginBottom: 4 }}>Transactions</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>{stats.txnCount}</p>
+            </div>
+            <div className="card" style={{ padding: 14 }}>
+              <p className="label" style={{ marginBottom: 4 }}>Avg per Transaction</p>
+              <p style={{ fontSize: 20, fontWeight: 300, color: 'var(--text)', margin: 0 }}>{formatThb(stats.avgTransaction)}</p>
+            </div>
+          </div>
 
-              {/* Transactions for this date */}
-              {grouped[date].map((txn) => (
-                <div
-                  key={txn.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    padding: '10px 12px',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  <div style={{ flex: 1, minWidth: 0, paddingRight: '12px' }}>
-                    <p
-                      style={{
-                        fontSize: '13px',
-                        color: 'var(--text)',
-                        margin: 0,
-                        lineHeight: 1.4,
-                      }}
-                    >
-                      {txn.description}
+          {/* Monthly Income vs Expense Bar Chart */}
+          {stats.months.length > 0 && (
+            <div className="card" style={{ padding: 16, marginBottom: 20 }}>
+              <p className="label" style={{ marginBottom: 12 }}>Monthly Income vs Expense</p>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'flex-end', height: 120 }}>
+                {stats.months.map(([month, data]) => {
+                  const maxVal = Math.max(...stats.months.map(([, d]) => Math.max(d.income, d.expense)), 1)
+                  const incomeH = (data.income / maxVal) * 100
+                  const expenseH = (data.expense / maxVal) * 100
+                  return (
+                    <div key={month} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                      <div style={{ display: 'flex', gap: 2, alignItems: 'flex-end', height: 100 }}>
+                        <div style={{ width: 12, height: `${incomeH}%`, background: 'var(--positive)', borderRadius: '3px 3px 0 0', opacity: 0.8, minHeight: data.income > 0 ? 4 : 0 }} />
+                        <div style={{ width: 12, height: `${expenseH}%`, background: 'var(--negative)', borderRadius: '3px 3px 0 0', opacity: 0.8, minHeight: data.expense > 0 ? 4 : 0 }} />
+                      </div>
+                      <span style={{ fontSize: 9, color: 'var(--text-muted)' }}>{month}</span>
+                    </div>
+                  )
+                })}
+              </div>
+              <div style={{ display: 'flex', gap: 16, justifyContent: 'center', marginTop: 10 }}>
+                <span style={{ fontSize: 10, color: 'var(--positive)' }}>● Income</span>
+                <span style={{ fontSize: 10, color: 'var(--negative)' }}>● Expense</span>
+              </div>
+            </div>
+          )}
+
+          {/* Notable Transactions */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginBottom: 20 }}>
+            {stats.largestIncome && (
+              <div className="card" style={{ padding: 14 }}>
+                <p className="label" style={{ marginBottom: 6 }}>Largest Income</p>
+                <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', margin: '0 0 2px' }}>{stats.largestIncome.description}</p>
+                <p style={{ fontSize: 15, color: 'var(--positive)', margin: '0 0 2px' }}>{formatThb(stats.largestIncome.amount)}</p>
+                <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: 0 }}>
+                  {new Date(stats.largestIncome.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </p>
+              </div>
+            )}
+            {stats.largestExpense && (
+              <div className="card" style={{ padding: 14 }}>
+                <p className="label" style={{ marginBottom: 6 }}>Largest Expense</p>
+                <p style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', margin: '0 0 2px' }}>{stats.largestExpense.description}</p>
+                <p style={{ fontSize: 15, color: 'var(--negative)', margin: '0 0 2px' }}>{formatThb(stats.largestExpense.amount)}</p>
+                <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: 0 }}>
+                  {new Date(stats.largestExpense.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Recent Activity Preview */}
+          {account.transactions.length > 0 && (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px' }}>
+                <p className="label" style={{ margin: 0 }}>Recent Activity</p>
+                <button onClick={() => setTab('activity')} style={{ fontSize: 11, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}>
+                  View all →
+                </button>
+              </div>
+              {account.transactions.slice(0, 5).map((txn) => (
+                <div key={txn.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
+                    <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{txn.description}</p>
+                    <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                      {new Date(txn.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      {txn.source === 'scan' && ' · scanned'}
                     </p>
-                    {txn.foreignCurrency && txn.fxRate && (
-                      <p
-                        style={{
-                          fontSize: '11px',
-                          color: 'var(--text-muted)',
-                          margin: '3px 0 0',
-                        }}
-                      >
-                        {txn.foreignCurrency} · rate {txn.fxRate.toFixed(4)}
-                      </p>
-                    )}
                   </div>
-                  <p
-                    style={{
-                      fontSize: '13px',
-                      fontWeight: 500,
-                      color: txn.amount >= 0 ? 'var(--positive)' : 'var(--negative)',
-                      margin: 0,
-                      flexShrink: 0,
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {txn.amount >= 0 ? '+' : ''}
-                    {formatThb(txn.amount)}
-                  </p>
+                  <span style={{ fontSize: 13, fontWeight: 500, color: txn.amount >= 0 ? 'var(--positive)' : 'var(--negative)', flexShrink: 0 }}>
+                    {txn.amount >= 0 ? '+' : ''}{formatThb(txn.amount)}
+                  </span>
                 </div>
               ))}
             </div>
-          ))}
+          )}
+
+          {account.transactions.length === 0 && (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+              <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 12px' }}>No transactions yet</p>
+              <button onClick={() => setTab('upload')} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
+                Upload first statement
+              </button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Upload section */}
-      <div style={{ marginBottom: 40 }}>
-        <div className="divider" style={{ margin: '24px 0' }} />
-
-        {uploadStep === 'idle' && (
-          <div
-            style={{
-              border: '1.5px dashed var(--border)',
-              borderRadius: 12,
-              padding: 20,
-              textAlign: 'center',
-            }}
-          >
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-              Have a newer statement?
-            </p>
-            <button
-              onClick={() => setUploadStep('upload')}
-              className="pill pill-active"
-              style={{ border: 'none', cursor: 'pointer' }}
-            >
-              Upload statement
-            </button>
+      {/* ══════════════ ACTIVITY LOG TAB ══════════════ */}
+      {tab === 'activity' && (
+        <div>
+          {/* Filter pills */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(['all', 'in', 'out'] as Filter[]).map((f) => (
+                <button key={f} onClick={() => setFilter(f)} className={`pill ${filter === f ? 'pill-active' : 'pill-inactive'}`} style={{ border: 'none', cursor: 'pointer' }}>
+                  {f === 'all' ? 'All' : f === 'in' ? 'Income' : 'Expense'}
+                </button>
+              ))}
+            </div>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{filteredTransactions.length} transactions</span>
           </div>
-        )}
 
-        {uploadStep === 'upload' && (
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <p className="label">Upload Statement</p>
-              <button
-                onClick={() => { setUploadStep('idle'); setScanError('') }}
-                style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
-              >
-                Cancel
+          {/* Transaction list */}
+          {filteredTransactions.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+              <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: '0 0 12px' }}>No transactions found</p>
+              <button onClick={() => setTab('upload')} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
+                Upload statement
               </button>
             </div>
+          ) : (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              {Object.entries(grouped).map(([date, txns]) => (
+                <div key={date}>
+                  {/* Date header */}
+                  <div style={{ padding: '8px 16px', background: 'var(--section-bg)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>{date}</span>
+                    <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                      {formatThb(txns.reduce((s, t) => s + t.amount, 0))}
+                    </span>
+                  </div>
 
-            {scanError && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  marginBottom: 12,
-                  borderRadius: 8,
-                  background: 'var(--warning-bg)',
-                  border: '1px solid var(--negative)',
-                  fontSize: 13,
-                  color: 'var(--negative)',
-                }}
-              >
-                {scanError}
-              </div>
-            )}
+                  {/* Transactions */}
+                  {txns.map((txn, i) => (
+                    <div key={txn.id} style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: '12px 16px',
+                      borderTop: i === 0 ? 'none' : '1px solid var(--border)',
+                      gap: 12,
+                    }}>
+                      {/* Amount indicator dot */}
+                      <div style={{
+                        width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
+                        background: txn.amount >= 0 ? 'var(--positive)' : 'var(--negative)',
+                        opacity: 0.6,
+                      }} />
 
-            <DropZone
-              onFiles={handleUploadFiles}
-              accept={account.type === 'credit_card' || account.type === 'savings' ? '.pdf' : 'image/*'}
-              platformType={account.type === 'credit_card' || account.type === 'savings' ? 'bank' : 'investment'}
-            />
-            <div style={{ marginTop: 12 }}>
-              <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+                      {/* Description + meta */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {txn.description}
+                        </p>
+                        <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+                          {txn.foreignCurrency && txn.fxRate && (
+                            <span style={{ fontSize: 10, color: 'var(--warning)' }}>
+                              {txn.foreignCurrency} {txn.foreignAmount?.toFixed(2)} · rate {txn.fxRate.toFixed(2)}
+                              {txn.fxFee ? ` · fee ${formatThb(txn.fxFee)}` : ''}
+                            </span>
+                          )}
+                          {txn.category && (
+                            <span style={{ fontSize: 9, color: 'var(--text-muted)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>
+                              {txn.category}
+                            </span>
+                          )}
+                          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                            {txn.source === 'scan' ? 'scanned' : 'manual'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Amount */}
+                      <span style={{ fontSize: 13, fontWeight: 500, color: txn.amount >= 0 ? 'var(--positive)' : 'var(--negative)', flexShrink: 0, whiteSpace: 'nowrap' }}>
+                        {txn.amount >= 0 ? '+' : ''}{formatThb(txn.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ))}
             </div>
-          </div>
-        )}
+          )}
+        </div>
+      )}
 
-        {uploadStep === 'scanning' && (
-          <ScanProgress
-            step={2}
-            modelName={models.find((m) => m.id === selectedModel)?.name || selectedModel}
-            fileName={uploadFiles.map((f) => f.name).join(', ')}
-          />
-        )}
+      {/* ══════════════ UPLOAD TAB ══════════════ */}
+      {tab === 'upload' && (
+        <div>
+          {uploadStep === 'idle' && (
+            <div>
+              <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+                <p style={{ fontSize: 15, fontWeight: 400, color: 'var(--text)', margin: '0 0 6px' }}>
+                  Upload Statement
+                </p>
+                <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 20px' }}>
+                  {account.platform.type === 'investment'
+                    ? 'Capture screenshots from your app to import holdings'
+                    : 'Upload your PDF statement to import transactions'}
+                </p>
 
-        {uploadStep === 'review' && scanResult?.type === 'transactions' && (
-          <ReviewTransactions
-            results={scanResult.results}
-            onConfirm={handleConfirmTransactions}
-            onCancel={() => { setUploadStep('idle'); setScanResult(null) }}
-            onRescan={() => { setUploadStep('upload') }}
-          />
-        )}
-      </div>
+                <DropZone
+                  onFiles={handleUploadFiles}
+                  accept={account.platform.type === 'investment' ? 'image/*' : '.pdf'}
+                  platformType={account.platform.type === 'investment' ? 'investment' : 'bank'}
+                />
+
+                <div style={{ marginTop: 16 }}>
+                  <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+                </div>
+              </div>
+
+              {/* Upload history hint */}
+              {account.transactions.length > 0 && (
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'center', marginTop: 12 }}>
+                  Duplicate transactions will be automatically detected
+                </p>
+              )}
+            </div>
+          )}
+
+          {uploadStep === 'scanning' && (
+            <div className="card" style={{ padding: 24 }}>
+              <ScanProgress
+                modelName={models.find((m) => m.id === selectedModel)?.name || selectedModel}
+                fileName={uploadFiles.map((f) => f.name).join(', ')}
+              />
+            </div>
+          )}
+
+          {scanError && uploadStep === 'idle' && (
+            <div style={{ padding: '10px 14px', marginTop: 12, borderRadius: 8, background: 'var(--warning-bg)', border: '1px solid var(--negative)', fontSize: 13, color: 'var(--negative)' }}>
+              {scanError}
+            </div>
+          )}
+
+          {uploadStep === 'review' && scanResult?.type === 'transactions' && (
+            <ReviewTransactions
+              results={scanResult.results}
+              onConfirm={handleConfirmTransactions}
+              onCancel={() => { setUploadStep('idle'); setScanResult(null); setScanError('') }}
+              onRescan={() => { setUploadStep('idle') }}
+            />
+          )}
+        </div>
+      )}
     </div>
   )
 }
