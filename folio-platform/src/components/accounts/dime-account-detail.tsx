@@ -143,6 +143,9 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
   }, [uploadFiles])
 
+  // Sub-balances stored in account JSON
+  const subBalances = ((account as any).subBalances || {}) as Record<string, number>
+
   // Computed values
   const thbHoldings = holdings.filter((h) => h.currency === 'THB')
   const usdHoldings = holdings.filter((h) => h.currency === 'USD')
@@ -245,9 +248,6 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     setEditValue('')
     onReload()
   }
-
-  // Sub-balances stored in account JSON
-  const subBalances = ((account as any).subBalances || {}) as Record<string, number>
 
   function reloadHoldings() {
     fetch('/api/holdings').then((r) => r.json()).then((data) => {
