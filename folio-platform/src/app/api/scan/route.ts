@@ -21,6 +21,7 @@ export async function POST(request: NextRequest) {
   const model = formData.get('model') as string | null
   const accountId = formData.get('accountId') as string | null
   const platformId = formData.get('platformId') as string
+  const scanType = formData.get('scanType') as string | null // 'balance' | 'holdings' | 'transactions' | null
 
   if (!platformId) {
     return NextResponse.json({ error: 'Missing required field: platformId' }, { status: 400 })
@@ -80,9 +81,35 @@ export async function POST(request: NextRequest) {
     prompt = getBankPrompt()
   } else if (platformType === 'credit_card') {
     prompt = getCreditCardPrompt()
+  } else if (scanType === 'balance') {
+    prompt = `Extract the cash balance from this investment app screenshot. Return JSON:
+{
+  "cashBalances": [
+    { "currency": "THB" or "USD", "amount": number, "label": "description like THB Cash or USD Holding" }
+  ]
+}
+Only return valid JSON. No markdown, no explanation.`
+  } else if (scanType === 'holdings') {
+    prompt = getInvestmentPrompt()
+  } else if (scanType === 'transactions') {
+    prompt = `Extract all buy/sell transactions from this investment app screenshot. Return JSON:
+{
+  "transactions": [
+    {
+      "date": "YYYY-MM-DD",
+      "description": "BUY AAPL 10 shares" or "SELL MSFT 5 shares",
+      "amount": number (negative for buy, positive for sell),
+      "currency": "THB" or "USD"
+    }
+  ]
+}
+Only return valid JSON. No markdown, no explanation.`
   } else {
     prompt = getInvestmentPrompt()
   }
+
+  // Override platformType for transaction scan to route to transaction review
+  const effectivePlatformType = scanType === 'transactions' ? 'bank' as const : platformType
 
   // Use custom scanPrompt from DB if set
   const effectivePrompt = platform.scanPrompt && platform.scanPrompt.trim() !== ''
@@ -101,7 +128,7 @@ export async function POST(request: NextRequest) {
   let scanResult
   try {
     scanResult = await scanner.scan(buffers, {
-      type: platformType,
+      type: effectivePlatformType,
       prompt: effectivePrompt,
       extractFields: [],
     })
@@ -110,8 +137,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 })
   }
 
-  // Handle investment platform (holdings)
-  if (platformType === 'investment') {
+  // Handle investment platform (holdings) — but not when scanType is 'transactions'
+  if (platformType === 'investment' && scanType !== 'transactions') {
     const existingHoldings = accountId
       ? []
       : await db.holding.findMany({

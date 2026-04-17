@@ -8,6 +8,7 @@ import { DropZone } from '@/components/upload/drop-zone'
 import { ModelSelector } from '@/components/upload/model-selector'
 import { ScanProgress } from '@/components/upload/scan-progress'
 import { ReviewHoldings } from '@/components/upload/review-holdings'
+import { ReviewTransactions } from '@/components/upload/review-transactions'
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false })
 
@@ -78,10 +79,18 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'preview' | 'scanning' | 'review'>('idle')
   const [selectedModel, setSelectedModel] = useState('gemini')
+  const [scanType, setScanType] = useState<'auto' | 'balance' | 'holdings' | 'transactions'>('auto')
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [filePreviews, setFilePreviews] = useState<string[]>([])
   const [scanResult, setScanResult] = useState<any>(null)
   const [scanError, setScanError] = useState('')
+
+  const SCAN_TYPES = [
+    { id: 'auto' as const, label: 'Auto Detect', desc: 'AI decides what to extract' },
+    { id: 'balance' as const, label: 'Cash Balance', desc: 'Extract current balance' },
+    { id: 'holdings' as const, label: 'Stock Holdings', desc: 'Extract portfolio positions' },
+    { id: 'transactions' as const, label: 'Transactions', desc: 'Extract buy/sell history' },
+  ]
 
   // Load holdings for stock accounts
   useEffect(() => {
@@ -120,6 +129,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     formData.append('model', selectedModel)
     formData.append('platformId', account.platform.id)
     formData.append('accountId', account.id)
+    if (scanType !== 'auto') formData.append('scanType', scanType)
 
     try {
       const res = await fetch('/api/scan', { method: 'POST', body: formData })
@@ -131,6 +141,16 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       setScanResult(data)
       setUploadStep('review')
     } catch { setScanError('Network error'); setUploadStep('preview') }
+  }
+
+  async function handleConfirmTransactions(transactions: any[]) {
+    await fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: account.id, transactions }),
+    })
+    setUploadStep('idle'); setScanResult(null); setUploadFiles([])
+    onReload()
   }
 
   async function handleConfirmHoldings(h: any[], cash: any[]) {
@@ -207,6 +227,23 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
               <DropZone onFiles={handleFiles} accept="image/*" platformType="investment" />
               <div style={{ marginTop: 12 }}>
                 <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+              <div style={{ marginTop: 10 }}>
+                <p className="label" style={{ marginBottom: 6 }}>Scan Type</p>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {SCAN_TYPES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setScanType(t.id)}
+                      className={`pill ${scanType === t.id ? 'pill-active' : 'pill-inactive'}`}
+                      style={{ border: 'none', cursor: 'pointer', fontSize: 11 }}
+                      title={t.desc}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               </div>
             </>
           )}
@@ -225,6 +262,23 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
               {scanError && <p style={{ fontSize: 12, color: 'var(--negative)', margin: '8px 0' }}>{scanError}</p>}
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
                 <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+              <div style={{ marginTop: 10 }}>
+                <p className="label" style={{ marginBottom: 6 }}>Scan Type</p>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {SCAN_TYPES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setScanType(t.id)}
+                      className={`pill ${scanType === t.id ? 'pill-active' : 'pill-inactive'}`}
+                      style={{ border: 'none', cursor: 'pointer', fontSize: 11 }}
+                      title={t.desc}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
                 <button onClick={handleScan} className="pill pill-active" style={{ border: 'none', cursor: 'pointer' }}>
                   Scan
                 </button>
@@ -236,13 +290,21 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
             <ScanProgress modelName={models.find((m) => m.id === selectedModel)?.name || ''} fileName={uploadFiles[0]?.name || ''} />
           )}
 
-          {uploadStep === 'review' && scanResult && (
+          {uploadStep === 'review' && scanResult?.type === 'holdings' && (
             <ReviewHoldings
               holdings={scanResult.holdings || []}
               cashBalances={scanResult.cashBalances || []}
               holdingDedup={scanResult.holdingDedup || []}
               onConfirm={handleConfirmHoldings}
               onCancel={() => { setUploadStep('idle'); setScanResult(null); setUploadFiles([]) }}
+            />
+          )}
+          {uploadStep === 'review' && scanResult?.type === 'transactions' && (
+            <ReviewTransactions
+              results={scanResult.results || []}
+              onConfirm={handleConfirmTransactions}
+              onCancel={() => { setUploadStep('idle'); setScanResult(null); setUploadFiles([]) }}
+              onRescan={() => setUploadStep('preview')}
             />
           )}
         </div>
@@ -365,6 +427,23 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
             <DropZone onFiles={handleFiles} accept="image/*" platformType="investment" />
             <div style={{ marginTop: 12 }}>
               <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+              <div style={{ marginTop: 10 }}>
+                <p className="label" style={{ marginBottom: 6 }}>Scan Type</p>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  {SCAN_TYPES.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setScanType(t.id)}
+                      className={`pill ${scanType === t.id ? 'pill-active' : 'pill-inactive'}`}
+                      style={{ border: 'none', cursor: 'pointer', fontSize: 11 }}
+                      title={t.desc}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           </>
         )}
