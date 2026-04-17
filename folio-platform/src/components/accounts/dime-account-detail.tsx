@@ -143,30 +143,13 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
   }, [uploadFiles])
 
-  // Load USD/FCD cash balances from accounts linked to this platform
-  const [dimeCashAccounts, setDimeCashAccounts] = useState<{ name: string; balance: number; currency: string }[]>([])
-
-  function reloadCashBalances() {
-    fetch('/api/accounts')
-      .then((r) => r.json())
-      .then((data: any[]) => {
-        if (Array.isArray(data)) {
-          setDimeCashAccounts(
-            data.filter((a) => a.platformId === account.platform.id && a.id !== account.id)
-              .map((a) => ({ name: a.name, balance: a.balance, currency: a.currency }))
-          )
-        }
-      })
-  }
-
-  useEffect(() => { reloadCashBalances() }, [account.platform.id])
-
   // Computed values
   const thbHoldings = holdings.filter((h) => h.currency === 'THB')
   const usdHoldings = holdings.filter((h) => h.currency === 'USD')
   const totalHoldingsValue = holdings.reduce((s, h) => s + h.costBasis, 0)
-  const totalCashOther = dimeCashAccounts.reduce((s, a) => s + a.balance, 0)
-  const totalPortfolio = account.balance + totalHoldingsValue + totalCashOther
+  // TODO: convert USD sub-balances to THB for total — for now show as-is
+  const usdSubTotal = (subBalances.usd || 0) + (subBalances.fcd || 0)
+  const totalPortfolio = account.balance + totalHoldingsValue // THB portion only for now
 
   // Upload handlers
   function handleFiles(files: File[]) {
@@ -247,17 +230,13 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
         body: JSON.stringify({ balance: val, initialBalance: val }),
       })
     } else {
-      // USD and FCD: store as cash balance via holdings API
-      const label = type === 'usd' ? 'Dime! USD' : 'Dime! FCD'
-      const currency = 'USD'
-      await fetch('/api/holdings', {
-        method: 'POST',
+      // USD and FCD: store in subBalances JSON on the same account
+      const currentSub = (account as any).subBalances || {}
+      const updatedSub = { ...currentSub, [type]: val }
+      await fetch(`/api/accounts/${account.id}`, {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          platformId: account.platform.id,
-          holdings: [],
-          cashBalances: [{ currency, amount: val, label }],
-        }),
+        body: JSON.stringify({ subBalances: updatedSub }),
       })
     }
 
@@ -265,8 +244,10 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     setEditingBalance(null)
     setEditValue('')
     onReload()
-    reloadCashBalances()
   }
+
+  // Sub-balances stored in account JSON
+  const subBalances = ((account as any).subBalances || {}) as Record<string, number>
 
   function reloadHoldings() {
     fetch('/api/holdings').then((r) => r.json()).then((data) => {
@@ -313,6 +294,11 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
           <p style={{ fontSize: 24, fontWeight: 300, color: 'var(--text)', margin: 0, letterSpacing: -0.5 }}>
             {formatThb(totalPortfolio)}
           </p>
+          {usdSubTotal > 0 && (
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+              + {formatCurrency(usdSubTotal, 'USD')}
+            </p>
+          )}
           <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>Total portfolio</p>
         </div>
       </div>
@@ -363,15 +349,11 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
           {/* Cash Balances — vertical cards with edit button */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {(() => {
-              const usdAccount = dimeCashAccounts.find((a) => a.name === 'Dime! USD')
-              const fcdAccount = dimeCashAccounts.find((a) => a.name === 'Dime! FCD')
-              return [
-                { key: 'save', label: 'Dime! Save', value: account.balance, initial: account.initialBalance, currency: 'THB', sub: 'THB savings account', badge: null },
-                { key: 'usd', label: 'Dime! USD', value: usdAccount?.balance ?? null, initial: usdAccount ? usdAccount.balance : null, currency: 'USD', sub: 'USD holding account', badge: null },
-                { key: 'fcd', label: 'Dime! FCD', value: fcdAccount?.balance ?? null, initial: fcdAccount ? fcdAccount.balance : null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
-              ]
-            })().map((item) => (
+            {[
+              { key: 'save', label: 'Dime! Save', value: account.balance, initial: account.initialBalance, currency: 'THB', sub: 'THB savings account', badge: null },
+              { key: 'usd', label: 'Dime! USD', value: subBalances.usd ?? null, initial: subBalances.usd ?? null, currency: 'USD', sub: 'USD holding account', badge: null },
+              { key: 'fcd', label: 'Dime! FCD', value: subBalances.fcd ?? null, initial: subBalances.fcd ?? null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
+            ].map((item) => (
               <div key={item.key} className="card" style={{ padding: '14px 16px' }}>
                 {editingBalance === item.key ? (
                   /* Edit mode */

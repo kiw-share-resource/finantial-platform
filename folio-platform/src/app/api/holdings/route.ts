@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
         userId: session.user.id,
         platformId,
         type: 'cash',
-        currency: cash.currency,
+        name: accountName,
       },
     })
 

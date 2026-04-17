@@ -67,6 +67,7 @@ model Account {
   accountNumber  String?
   initialBalance Float     @default(0)
   balance        Float     @default(0)
+  subBalances    Json?     // For investment accounts: { "usd": 1500, "fcd": 2000 }
   currency     String    @default("THB")
   creditLimit  Float?
   dueDate      DateTime?
