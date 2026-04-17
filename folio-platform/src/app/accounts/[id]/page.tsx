@@ -226,6 +226,19 @@ export default function AccountDetailPage() {
   const [selectedDay, setSelectedDay] = useState<{ date: string; txns: Transaction[] } | null>(null)
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([])
   const [activityLoading, setActivityLoading] = useState(false)
+  const [taggingTxnId, setTaggingTxnId] = useState<string | null>(null)
+
+  const TAG_OPTIONS = ['Food', 'Transport', 'Shopping', 'Bills', 'Transfer', 'Salary', 'Entertainment', 'Health', 'Education', 'Other']
+
+  async function handleTag(txnId: string, category: string | null) {
+    await fetch(`/api/transactions/${txnId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category }),
+    })
+    setTaggingTxnId(null)
+    loadAccount()
+  }
 
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'upload' | 'scanning' | 'review'>('idle')
@@ -646,18 +659,83 @@ export default function AccountDetailPage() {
                         <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {txn.description}
                         </p>
-                        <div style={{ display: 'flex', gap: 8, marginTop: 2 }}>
+                        <div style={{ display: 'flex', gap: 6, marginTop: 3, alignItems: 'center', flexWrap: 'wrap', position: 'relative' }}>
                           {txn.foreignCurrency && txn.fxRate && (
                             <span style={{ fontSize: 10, color: 'var(--warning)' }}>
                               {txn.foreignCurrency} {txn.foreignAmount?.toFixed(2)} · rate {txn.fxRate.toFixed(2)}
                               {txn.fxFee ? ` · fee ${formatThb(txn.fxFee)}` : ''}
                             </span>
                           )}
-                          {txn.category && (
-                            <span style={{ fontSize: 9, color: 'var(--text-muted)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>
-                              {txn.category}
-                            </span>
+
+                          {/* Tag button / display */}
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setTaggingTxnId(taggingTxnId === txn.id ? null : txn.id) }}
+                            style={{
+                              fontSize: 9,
+                              color: txn.category ? 'var(--text-subtle)' : 'var(--text-muted)',
+                              background: txn.category ? 'var(--section-bg)' : 'transparent',
+                              padding: txn.category ? '1px 6px' : '1px 4px',
+                              borderRadius: 8,
+                              border: txn.category ? 'none' : '1px dashed var(--border)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {txn.category || '+ tag'}
+                          </button>
+
+                          {/* Tag dropdown */}
+                          {taggingTxnId === txn.id && (
+                            <div style={{
+                              position: 'absolute',
+                              top: '100%',
+                              left: 0,
+                              zIndex: 20,
+                              background: 'var(--card)',
+                              border: '1px solid var(--border)',
+                              borderRadius: 8,
+                              padding: 6,
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              gap: 4,
+                              maxWidth: 260,
+                              boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                            }}>
+                              {TAG_OPTIONS.map((tag) => (
+                                <button
+                                  key={tag}
+                                  onClick={() => handleTag(txn.id, tag)}
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '3px 8px',
+                                    borderRadius: 10,
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    background: txn.category === tag ? 'var(--text)' : 'var(--section-bg)',
+                                    color: txn.category === tag ? 'var(--bg)' : 'var(--text-subtle)',
+                                  }}
+                                >
+                                  {tag}
+                                </button>
+                              ))}
+                              {txn.category && (
+                                <button
+                                  onClick={() => handleTag(txn.id, null)}
+                                  style={{
+                                    fontSize: 10,
+                                    padding: '3px 8px',
+                                    borderRadius: 10,
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    background: 'var(--warning-bg)',
+                                    color: 'var(--negative)',
+                                  }}
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
                           )}
+
                           <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
                             {txn.source === 'scan' ? 'scanned' : 'manual'}
                           </span>
