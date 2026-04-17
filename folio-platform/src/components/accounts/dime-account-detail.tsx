@@ -123,7 +123,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     formData.append('model', selectedModel)
     formData.append('platformId', account.platform.id)
     formData.append('accountId', account.id)
-    formData.append('scanType', scanType === 'holdings' || scanType === 'transactions' ? scanType : 'balance')
+    formData.append('scanType', scanType === 'transactions' ? 'transactions' : 'balance')
 
     try {
       const res = await fetch('/api/scan', { method: 'POST', body: formData })
@@ -152,6 +152,28 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       body: JSON.stringify({ accountId: account.id, transactions }),
     })
     resetUpload(); onReload()
+  }
+
+  async function handleConfirmStockOrders(transactions: any[]) {
+    // Save transactions (cash flow)
+    await fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId: account.id, transactions }),
+    })
+    // Save holdings (stock positions)
+    if (scanResult?.holdings?.length) {
+      await fetch('/api/holdings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platformId: account.platform.id,
+          holdings: scanResult.holdings,
+          cashBalances: [],
+        }),
+      })
+    }
+    resetUpload(); onReload(); reloadHoldings()
   }
 
   function resetUpload() { setUploadStep('idle'); setScanResult(null); setUploadFiles([]); setScanError('') }
@@ -649,6 +671,75 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
               onCancel={resetUpload}
               onRescan={() => setUploadStep('preview')}
             />
+          )}
+
+          {/* Stock Orders: show transactions + holdings summary */}
+          {uploadStep === 'review' && scanResult?.type === 'stock_orders' && (
+            <div>
+              {/* Holdings that will be created/updated */}
+              {scanResult.holdings?.length > 0 && (
+                <div style={{ marginBottom: 16 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>Stock Positions</p>
+                  <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                    {scanResult.holdings.map((h: any, i: number) => {
+                      const isUpdate = scanResult.holdingDedup?.find((d: any) => d.ticker === h.ticker)?.isUpdate
+                      return (
+                        <div key={i} style={{ display: 'flex', alignItems: 'center', padding: '10px 16px', borderTop: i > 0 ? '1px solid var(--border)' : 'none', gap: 10 }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.ticker}</div>
+                            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                              {h.quantity > 0 ? 'BUY' : 'SELL'} {Math.abs(h.quantity)} shares · {h.assetType}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: 12, color: 'var(--text)' }}>{formatCurrency(h.costBasis, h.currency)}</div>
+                          </div>
+                          <span style={{ fontSize: 9, padding: '2px 6px', borderRadius: 8, background: isUpdate ? 'var(--section-bg)' : 'rgba(122,155,118,0.15)', color: isUpdate ? 'var(--text-muted)' : 'var(--positive)' }}>
+                            {isUpdate ? 'update' : 'new'}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Transactions (cash flow) */}
+              {scanResult.results?.length > 0 && (
+                <div style={{ marginBottom: 16 }}>
+                  <p className="label" style={{ marginBottom: 8 }}>Cash Flow</p>
+                  <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                    {scanResult.results.map((r: any, i: number) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', padding: '10px 16px', borderTop: i > 0 ? '1px solid var(--border)' : 'none', gap: 10 }}>
+                        <div style={{ width: 8, height: 8, borderRadius: '50%', background: r.item.amount >= 0 ? 'var(--positive)' : 'var(--negative)', opacity: 0.6, flexShrink: 0 }} />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: 12, color: 'var(--text)' }}>{r.item.description}</div>
+                          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{r.item.date}</div>
+                        </div>
+                        <span style={{ fontSize: 12, fontWeight: 500, color: r.item.amount >= 0 ? 'var(--positive)' : 'var(--negative)' }}>
+                          {r.item.amount >= 0 ? '+' : ''}{formatCurrency(r.item.amount, r.item.currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <button onClick={resetUpload} style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
+                <button
+                  onClick={() => {
+                    const txns = scanResult.results?.map((r: any) => r.item) || []
+                    handleConfirmStockOrders(txns)
+                  }}
+                  className="pill pill-active"
+                  style={{ border: 'none', cursor: 'pointer', padding: '8px 16px' }}
+                >
+                  Confirm {scanResult.holdings?.length || 0} stocks + {scanResult.results?.length || 0} transactions
+                </button>
+              </div>
+            </div>
           )}
         </div>
       )}

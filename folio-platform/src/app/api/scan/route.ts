@@ -113,25 +113,41 @@ Only return valid JSON. No markdown, no explanation.`
 }
 Only return valid JSON. No markdown, no explanation.`
   } else if (scanType === 'transactions') {
-    prompt = `Extract all buy/sell stock order transactions from this investment app screenshot. Return JSON:
+    prompt = `Extract all buy/sell stock order information from this investment app screenshot. Return BOTH transactions and holdings. Return JSON:
 {
   "transactions": [
     {
       "date": "YYYY-MM-DD",
-      "description": "BUY AAPL 10 shares at $185.00" or "SELL MSFT 5 shares at $416.00",
-      "amount": number (negative for buy, positive for sell),
+      "description": "BUY AAPL 10 shares at $185.00",
+      "amount": number (negative total cost for buy, positive total proceeds for sell),
       "currency": "THB" or "USD"
+    }
+  ],
+  "holdings": [
+    {
+      "assetName": "Apple Inc",
+      "ticker": "AAPL",
+      "quantity": number (positive for buy, negative for sell),
+      "costBasis": total cost (price per share * quantity),
+      "currentValue": same as costBasis for new orders,
+      "currency": "THB" or "USD",
+      "assetType": "stock" or "etf" or "mutual_fund",
+      "unrealizedPnL": 0
     }
   ]
 }
+For each order: create a transaction (the cash flow) AND a holding (the stock position).
+A BUY order: transaction amount is negative (money spent), holding quantity is positive (shares gained).
+A SELL order: transaction amount is positive (money received), holding quantity is negative (shares sold).
 Only return valid JSON. No markdown, no explanation.`
   } else {
     prompt = getInvestmentPrompt()
   }
 
-  // Override platformType for transaction/balance scans to route to transaction review
-  const isTransactionScan = scanType === 'transactions' || scanType === 'balance' || scanType === 'balance_thb' || scanType === 'balance_usd' || scanType === 'balance_fcd'
-  const effectivePlatformType = isTransactionScan ? 'bank' as const : platformType
+  // Override platformType for balance scans to route to transaction review
+  const isBalanceScan = scanType === 'balance' || scanType === 'balance_thb' || scanType === 'balance_usd' || scanType === 'balance_fcd'
+  const isStockOrderScan = scanType === 'transactions'
+  const effectivePlatformType = isBalanceScan ? 'bank' as const : platformType
 
   // Use custom scanPrompt from DB if set
   const effectivePrompt = platform.scanPrompt && platform.scanPrompt.trim() !== ''
@@ -159,8 +175,45 @@ Only return valid JSON. No markdown, no explanation.`
     return NextResponse.json({ error: message }, { status: 500 })
   }
 
-  // Handle investment platform (holdings) — but not when scanning transactions/balances
-  if (platformType === 'investment' && !isTransactionScan) {
+  // Handle stock orders — return both transactions and holdings
+  if (isStockOrderScan && scanResult.transactions && scanResult.holdings) {
+    const transactions = scanResult.transactions ?? []
+    const holdings = scanResult.holdings ?? []
+
+    // Dedup transactions
+    let txResults = transactions.map((t: any) => ({ item: t, status: 'new' as const }))
+    if (accountId) {
+      const existing = await db.transaction.findMany({
+        where: { accountId },
+        select: { date: true, description: true, amount: true, fingerprint: true },
+      })
+      const existingNormalized = existing.map((t) => ({
+        date: t.date.toISOString().split('T')[0],
+        description: t.description,
+        amount: t.amount,
+        fingerprint: t.fingerprint,
+      }))
+      txResults = dedupTransactions(transactions, existingNormalized, accountId)
+    }
+
+    // Dedup holdings
+    const existingHoldings = await db.holding.findMany({
+      where: { userId: session.user.id, platformId },
+      select: { assetSymbol: true },
+    })
+    const holdingDedup = dedupHoldings(holdings, existingHoldings)
+
+    return NextResponse.json({
+      type: 'stock_orders',
+      results: txResults,
+      holdings,
+      holdingDedup,
+      metadata: scanResult.metadata,
+    })
+  }
+
+  // Handle investment platform (holdings only)
+  if (platformType === 'investment' && !isBalanceScan && !isStockOrderScan) {
     const existingHoldings = accountId
       ? []
       : await db.holding.findMany({
