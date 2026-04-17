@@ -10,6 +10,7 @@ import { ScanProgress } from '@/components/upload/scan-progress'
 import { ReviewTransactions } from '@/components/upload/review-transactions'
 import { ReviewHoldings } from '@/components/upload/review-holdings'
 import { AccountCharts } from '@/components/accounts/account-charts'
+import { DimeAccountDetail } from '@/components/accounts/dime-account-detail'
 
 interface Platform {
   id: string
@@ -468,6 +469,14 @@ export default function AccountDetailPage() {
         </div>
       )}
 
+      {/* ── Investment Platform: Dime-specific template ── */}
+      {account.platform.type === 'investment' && (
+        <DimeAccountDetail account={account as any} onReload={loadAccount} />
+      )}
+
+      {/* ── Bank / Credit Card: Standard tabs ── */}
+      {account.platform.type !== 'investment' && (
+      <>
       {/* ── Tab Navigation ── */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
         {([
@@ -1057,6 +1066,8 @@ export default function AccountDetailPage() {
             />
           )}
         </div>
+      )}
+      </>
       )}
     </div>
   )
