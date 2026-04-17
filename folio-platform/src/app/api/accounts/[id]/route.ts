@@ -69,3 +69,28 @@ export async function PATCH(
 
   return NextResponse.json(account)
 }
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getServerSession(authOptions)
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const { id } = await params
+
+  const existing = await db.account.findFirst({
+    where: { id, userId: session.user.id },
+  })
+
+  if (!existing) {
+    return NextResponse.json({ error: 'Account not found' }, { status: 404 })
+  }
+
+  await db.account.delete({ where: { id } })
+
+  return NextResponse.json({ success: true })
+}

@@ -27,6 +27,11 @@ export default function AccountsPage() {
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
 
+  async function handleDelete(id: string) {
+    await fetch(`/api/accounts/${id}`, { method: 'DELETE' })
+    loadAccounts()
+  }
+
   function loadAccounts() {
     fetch('/api/accounts')
       .then((r) => r.json())
@@ -184,6 +189,7 @@ export default function AccountsPage() {
                 lastUpdated={account.lastUpdated}
                 creditLimit={account.creditLimit}
                 dueDate={account.dueDate}
+                onDelete={handleDelete}
               />
             ))}
           </div>
@@ -209,6 +215,7 @@ export default function AccountsPage() {
                 lastUpdated={account.lastUpdated}
                 creditLimit={account.creditLimit}
                 dueDate={account.dueDate}
+                onDelete={handleDelete}
               />
             ))}
           </div>

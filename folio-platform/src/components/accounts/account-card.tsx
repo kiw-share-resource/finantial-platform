@@ -1,4 +1,7 @@
+'use client'
+
 import Link from 'next/link'
+import { useState } from 'react'
 import { formatThb } from '@/lib/currency'
 
 interface AccountCardProps {
@@ -11,6 +14,7 @@ interface AccountCardProps {
   lastUpdated: string | null
   creditLimit?: number | null
   dueDate?: string | null
+  onDelete?: (id: string) => void
 }
 
 export function AccountCard({
@@ -23,7 +27,9 @@ export function AccountCard({
   lastUpdated,
   creditLimit,
   dueDate,
+  onDelete,
 }: AccountCardProps) {
+  const [showConfirm, setShowConfirm] = useState(false)
   const isCreditCard = type === 'credit_card'
   const utilization =
     isCreditCard && creditLimit && creditLimit > 0
@@ -46,6 +52,68 @@ export function AccountCard({
     : null
 
   return (
+    <div style={{ position: 'relative' }}>
+      {/* Delete confirmation overlay */}
+      {showConfirm && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'var(--card)',
+            borderRadius: 12,
+            border: '1px solid var(--negative)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+            zIndex: 10,
+            padding: 16,
+          }}
+        >
+          <span style={{ fontSize: 13, color: 'var(--text)' }}>Delete {name}?</span>
+          <button
+            onClick={() => { onDelete?.(id); setShowConfirm(false) }}
+            className="pill"
+            style={{ background: 'var(--negative)', color: '#fff', border: 'none', cursor: 'pointer', fontSize: 12 }}
+          >
+            Delete
+          </button>
+          <button
+            onClick={() => setShowConfirm(false)}
+            style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* Delete button */}
+      {onDelete && (
+        <button
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowConfirm(true) }}
+          style={{
+            position: 'absolute',
+            top: 12,
+            right: 12,
+            width: 24,
+            height: 24,
+            borderRadius: 6,
+            background: 'var(--section-bg)',
+            border: 'none',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 12,
+            color: 'var(--text-muted)',
+            zIndex: 5,
+          }}
+          title="Delete account"
+        >
+          ✕
+        </button>
+      )}
+
     <Link href={`/accounts/${id}`} style={{ textDecoration: 'none', display: 'block' }}>
       <div
         className="card"
@@ -170,5 +238,6 @@ export function AccountCard({
         )}
       </div>
     </Link>
+    </div>
   )
 }
