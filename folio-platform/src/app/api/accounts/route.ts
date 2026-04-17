@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getServerSession } from 'next-auth'
+import { authOptions } from '@/lib/auth'
+import { db } from '@/lib/db'
+
+export async function GET() {
+  const session = await getServerSession(authOptions)
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const accounts = await db.account.findMany({
+    where: { userId: session.user.id },
+    include: { platform: true },
+    orderBy: { name: 'asc' },
+  })
+
+  return NextResponse.json(accounts)
+}
+
+export async function POST(request: NextRequest) {
+  const session = await getServerSession(authOptions)
+
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const body = await request.json()
+  const { platformId, name, type, balance, currency, creditLimit, dueDate } = body
+
+  if (!platformId || !name || !type) {
+    return NextResponse.json(
+      { error: 'Missing required fields: platformId, name, type' },
+      { status: 400 }
+    )
+  }
+
+  const account = await db.account.create({
+    data: {
+      userId: session.user.id,
+      platformId,
+      name,
+      type,
+      ...(balance !== undefined && { balance }),
+      ...(currency !== undefined && { currency }),
+      ...(creditLimit !== undefined && { creditLimit }),
+      ...(dueDate !== undefined && { dueDate: new Date(dueDate) }),
+    },
+    include: { platform: true },
+  })
+
+  return NextResponse.json(account, { status: 201 })
+}
