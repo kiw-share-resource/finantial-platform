@@ -1,26 +1,95 @@
 @import "tailwindcss";
 
+/* Muji-inspired theme system */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #FAF8F5;
+  --card: #FFFFFF;
+  --border: #EDE8E3;
+  --text: #3D3531;
+  --text-muted: #A09890;
+  --text-subtle: #6B625A;
+  --positive: #7A9B76;
+  --negative: #C4786A;
+  --warning: #C4A55A;
+  --warning-bg: #FAF0EB;
+  --section-bg: #F8F6F3;
+}
+
+[data-theme="dark"] {
+  --bg: #1C1A17;
+  --card: #242119;
+  --border: #2E2A25;
+  --text: #E8E2DA;
+  --text-muted: #6B625A;
+  --text-subtle: #A09890;
+  --positive: #8BAF86;
+  --negative: #C4786A;
+  --warning: #C4A55A;
+  --warning-bg: #3D2A1A;
+  --section-bg: #1E1B16;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-subtle: var(--text-subtle);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-section-bg: var(--section-bg);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Utility classes */
+
+.card {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+
+.pill-active {
+  background-color: var(--text);
+  color: var(--bg);
+}
+
+.pill-inactive {
+  background-color: var(--section-bg);
+  color: var(--text-muted);
+}
+
+.divider {
+  height: 1px;
+  background-color: var(--border);
+  width: 100%;
 }
