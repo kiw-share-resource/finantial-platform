@@ -243,7 +243,7 @@ export default function AccountDetailPage() {
   }
 
   // Upload state
-  const [uploadStep, setUploadStep] = useState<'idle' | 'upload' | 'scanning' | 'review'>('idle')
+  const [uploadStep, setUploadStep] = useState<'idle' | 'preview' | 'scanning' | 'review'>('idle')
   const [selectedModel, setSelectedModel] = useState('gemini')
   const [scanResult, setScanResult] = useState<any>(null)
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
@@ -295,14 +295,18 @@ export default function AccountDetailPage() {
   }, [account])
 
   // Upload handlers
-  async function handleUploadFiles(files: File[]) {
-    if (!account) return
+  function handleUploadFiles(files: File[]) {
     setUploadFiles(files)
-    setUploadStep('scanning')
     setScanError('')
+    setUploadStep('preview')
+  }
+
+  async function handleStartScan() {
+    if (!account || uploadFiles.length === 0) return
+    setUploadStep('scanning')
 
     const formData = new FormData()
-    files.forEach((f) => formData.append('files', f))
+    uploadFiles.forEach((f) => formData.append('files', f))
     formData.append('model', selectedModel)
     formData.append('platformId', account.platform.id)
     formData.append('accountId', account.id)
@@ -312,16 +316,44 @@ export default function AccountDetailPage() {
       const data = await res.json()
       if (!res.ok) {
         setScanError(data.error || `Scan failed (${res.status})`)
-        setUploadStep('upload')
+        setUploadStep('preview')
         return
       }
+
+      const hasTransactions = data.results && data.results.length > 0
+      const hasHoldings = data.holdings && data.holdings.length > 0
+      const hasCash = data.cashBalances && data.cashBalances.length > 0
+
+      if (!hasTransactions && !hasHoldings && !hasCash) {
+        setScanError('No transactions or holdings found. Try a different file or AI model.')
+        setUploadStep('preview')
+        return
+      }
+
       setScanResult(data)
       setUploadStep('review')
     } catch (err) {
       setScanError(err instanceof Error ? err.message : 'Network error')
-      setUploadStep('upload')
+      setUploadStep('preview')
     }
   }
+
+  const [filePreviews, setFilePreviews] = useState<string[]>([])
+
+  // Generate previews when files change
+  useEffect(() => {
+    if (uploadFiles.length === 0) { setFilePreviews([]); return }
+    const urls: string[] = []
+    for (const file of uploadFiles) {
+      if (file.type.startsWith('image/')) {
+        urls.push(URL.createObjectURL(file))
+      } else {
+        urls.push('') // PDF — no preview image
+      }
+    }
+    setFilePreviews(urls)
+    return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
+  }, [uploadFiles])
 
   async function handleConfirmTransactions(transactions: any[]) {
     if (!account) return
@@ -869,6 +901,103 @@ export default function AccountDetailPage() {
             </div>
           )}
 
+          {/* Preview step */}
+          {uploadStep === 'preview' && (
+            <div>
+              <div className="card" style={{ padding: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', margin: 0 }}>
+                    Preview ({uploadFiles.length} file{uploadFiles.length !== 1 ? 's' : ''})
+                  </p>
+                  <button
+                    onClick={() => { setUploadStep('idle'); setUploadFiles([]); setScanError('') }}
+                    style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                {/* File previews */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+                  {uploadFiles.map((file, i) => (
+                    <div key={i} style={{ borderRadius: 8, border: '1px solid var(--border)', overflow: 'hidden' }}>
+                      {/* Image preview */}
+                      {filePreviews[i] && (
+                        <div style={{ maxHeight: 300, overflow: 'hidden', background: 'var(--section-bg)' }}>
+                          <img
+                            src={filePreviews[i]}
+                            alt={file.name}
+                            style={{ width: '100%', height: 'auto', display: 'block', objectFit: 'contain', maxHeight: 300 }}
+                          />
+                        </div>
+                      )}
+                      {/* PDF icon */}
+                      {!filePreviews[i] && (
+                        <div style={{ padding: 24, textAlign: 'center', background: 'var(--section-bg)' }}>
+                          <div style={{ fontSize: 32, marginBottom: 8, color: 'var(--negative)' }}>PDF</div>
+                        </div>
+                      )}
+                      {/* File info */}
+                      <div style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                          <p style={{ fontSize: 12, color: 'var(--text)', margin: 0 }}>{file.name}</p>
+                          <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                            {(file.size / 1024).toFixed(0)} KB · {file.type || 'unknown type'}
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const next = uploadFiles.filter((_, j) => j !== i)
+                            if (next.length === 0) { setUploadStep('idle'); setUploadFiles([]) }
+                            else setUploadFiles(next)
+                          }}
+                          style={{ fontSize: 11, color: 'var(--negative)', background: 'none', border: 'none', cursor: 'pointer' }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add more files */}
+                <div style={{ marginBottom: 16 }}>
+                  <label style={{
+                    display: 'inline-block', padding: '6px 14px', fontSize: 12,
+                    border: '1px dashed var(--border)', borderRadius: 8, cursor: 'pointer',
+                    color: 'var(--text-muted)',
+                  }}>
+                    + Add more files
+                    <input
+                      type="file"
+                      accept={account.platform.type === 'investment' ? 'image/*' : '.pdf'}
+                      multiple
+                      onChange={(e) => {
+                        const more = Array.from(e.target.files || [])
+                        setUploadFiles([...uploadFiles, ...more])
+                      }}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                </div>
+
+                {/* Model selector */}
+                <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+
+                {/* Scan button */}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
+                  <button
+                    onClick={handleStartScan}
+                    className="pill pill-active"
+                    style={{ border: 'none', cursor: 'pointer', padding: '8px 20px' }}
+                  >
+                    Scan with {models.find((m) => m.id === selectedModel)?.name}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {uploadStep === 'scanning' && (
             <div className="card" style={{ padding: 24 }}>
               <ScanProgress
@@ -878,9 +1007,15 @@ export default function AccountDetailPage() {
             </div>
           )}
 
-          {scanError && uploadStep === 'idle' && (
+          {scanError && (
             <div style={{ padding: '10px 14px', marginTop: 12, borderRadius: 8, background: 'var(--warning-bg)', border: '1px solid var(--negative)', fontSize: 13, color: 'var(--negative)' }}>
               {scanError}
+              <button
+                onClick={() => setScanError('')}
+                style={{ marginLeft: 8, background: 'none', border: 'none', color: 'var(--negative)', cursor: 'pointer', fontSize: 12, textDecoration: 'underline' }}
+              >
+                Dismiss
+              </button>
             </div>
           )}
 
@@ -888,8 +1023,8 @@ export default function AccountDetailPage() {
             <ReviewTransactions
               results={scanResult.results}
               onConfirm={handleConfirmTransactions}
-              onCancel={() => { setUploadStep('idle'); setScanResult(null); setScanError('') }}
-              onRescan={() => { setUploadStep('idle') }}
+              onCancel={() => { setUploadStep('idle'); setScanResult(null); setScanError(''); setUploadFiles([]) }}
+              onRescan={() => { setUploadStep('preview') }}
             />
           )}
         </div>
