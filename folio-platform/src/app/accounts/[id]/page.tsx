@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { formatThb } from '@/lib/currency'
+import { DropZone } from '@/components/upload/drop-zone'
+import { ModelSelector } from '@/components/upload/model-selector'
+import { ScanProgress } from '@/components/upload/scan-progress'
+import { ReviewTransactions } from '@/components/upload/review-transactions'
 
 interface Platform {
   id: string
@@ -54,6 +58,57 @@ export default function AccountDetailPage() {
   const [account, setAccount] = useState<Account | null>(null)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<Filter>('all')
+  const [uploadStep, setUploadStep] = useState<'idle' | 'upload' | 'scanning' | 'review'>('idle')
+  const [selectedModel, setSelectedModel] = useState('gemini')
+  const [scanResult, setScanResult] = useState<any>(null)
+  const [uploadFiles, setUploadFiles] = useState<File[]>([])
+
+  const models = [
+    { id: 'gemini', name: 'Gemini' },
+    { id: 'minimax', name: 'Minimax' },
+    { id: 'ollama', name: 'Ollama' },
+  ]
+
+  async function handleUploadFiles(files: File[]) {
+    if (!account) return
+    setUploadFiles(files)
+    setUploadStep('scanning')
+
+    const formData = new FormData()
+    files.forEach((f) => formData.append('files', f))
+    formData.append('model', selectedModel)
+    formData.append('platformId', account.platform.id)
+    formData.append('accountId', account.id)
+
+    try {
+      const res = await fetch('/api/scan', { method: 'POST', body: formData })
+      const data = await res.json()
+      setScanResult(data)
+      setUploadStep('review')
+    } catch {
+      setUploadStep('upload')
+    }
+  }
+
+  async function handleConfirmTransactions(transactions: any[]) {
+    if (!account) return
+    await fetch('/api/transactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accountId: account.id,
+        transactions,
+        metadata: scanResult?.metadata,
+      }),
+    })
+    // Reload account data
+    setUploadStep('idle')
+    setScanResult(null)
+    setUploadFiles([])
+    fetch(`/api/accounts/${id}`)
+      .then((r) => r.json())
+      .then((data) => { if (data?.id) setAccount(data) })
+  }
 
   useEffect(() => {
     if (!id) return
@@ -287,41 +342,70 @@ export default function AccountDetailPage() {
         </div>
       )}
 
-      {/* Upload prompt */}
-      <div
-        style={{
-          border: '1.5px dashed var(--border)',
-          borderRadius: '12px',
-          padding: '20px',
-          textAlign: 'center',
-          marginBottom: '40px',
-        }}
-      >
-        <p
-          style={{
-            fontSize: '13px',
-            color: 'var(--text-muted)',
-            margin: '0 0 12px',
-          }}
-        >
-          Have a newer statement?
-        </p>
-        <Link
-          href="/upload"
-          style={{
-            display: 'inline-block',
-            padding: '8px 20px',
-            fontSize: '13px',
-            fontWeight: 600,
-            borderRadius: '8px',
-            backgroundColor: 'var(--text)',
-            color: 'var(--bg)',
-            textDecoration: 'none',
-            transition: 'opacity 0.15s ease',
-          }}
-        >
-          Upload
-        </Link>
+      {/* Upload section */}
+      <div style={{ marginBottom: 40 }}>
+        <div className="divider" style={{ margin: '24px 0' }} />
+
+        {uploadStep === 'idle' && (
+          <div
+            style={{
+              border: '1.5px dashed var(--border)',
+              borderRadius: 12,
+              padding: 20,
+              textAlign: 'center',
+            }}
+          >
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+              Have a newer statement?
+            </p>
+            <button
+              onClick={() => setUploadStep('upload')}
+              className="pill pill-active"
+              style={{ border: 'none', cursor: 'pointer' }}
+            >
+              Upload statement
+            </button>
+          </div>
+        )}
+
+        {uploadStep === 'upload' && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <p className="label">Upload Statement</p>
+              <button
+                onClick={() => setUploadStep('idle')}
+                style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+            </div>
+            <DropZone
+              onFiles={handleUploadFiles}
+              accept={account.type === 'credit_card' || account.type === 'savings' ? '.pdf' : 'image/*'}
+              platformType={account.type === 'credit_card' || account.type === 'savings' ? 'bank' : 'investment'}
+            />
+            <div style={{ marginTop: 12 }}>
+              <ModelSelector models={models} selected={selectedModel} onSelect={setSelectedModel} />
+            </div>
+          </div>
+        )}
+
+        {uploadStep === 'scanning' && (
+          <ScanProgress
+            step={2}
+            modelName={models.find((m) => m.id === selectedModel)?.name || selectedModel}
+            fileName={uploadFiles.map((f) => f.name).join(', ')}
+          />
+        )}
+
+        {uploadStep === 'review' && scanResult?.type === 'transactions' && (
+          <ReviewTransactions
+            results={scanResult.results}
+            onConfirm={handleConfirmTransactions}
+            onCancel={() => { setUploadStep('idle'); setScanResult(null) }}
+            onRescan={() => { setUploadStep('upload') }}
+          />
+        )}
       </div>
     </div>
   )

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { AccountCard } from '@/components/accounts/account-card'
+import { CreateAccountModal } from '@/components/accounts/create-account-modal'
 import { formatThb } from '@/lib/currency'
 
 interface Platform {
@@ -24,8 +25,9 @@ interface Account {
 export default function AccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [loading, setLoading] = useState(true)
+  const [showCreate, setShowCreate] = useState(false)
 
-  useEffect(() => {
+  function loadAccounts() {
     fetch('/api/accounts')
       .then((r) => r.json())
       .then((data) => {
@@ -33,6 +35,10 @@ export default function AccountsPage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    loadAccounts()
   }, [])
 
   const bankAccounts = accounts.filter((a) => a.type === 'savings')
@@ -52,18 +58,27 @@ export default function AccountsPage() {
 
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
+      {showCreate && (
+        <CreateAccountModal
+          onClose={() => setShowCreate(false)}
+          onCreated={() => loadAccounts()}
+        />
+      )}
+
       {/* Header */}
       <div style={{ marginBottom: '28px' }}>
-        <h1
-          style={{
-            fontSize: '20px',
-            fontWeight: 600,
-            color: 'var(--text)',
-            margin: '0 0 16px',
-          }}
-        >
-          Accounts
-        </h1>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h1 style={{ fontSize: 20, fontWeight: 600, color: 'var(--text)', margin: 0 }}>
+            Accounts
+          </h1>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="pill pill-active"
+            style={{ border: 'none', cursor: 'pointer', fontSize: 12 }}
+          >
+            + Add account
+          </button>
+        </div>
 
         {/* Summary card */}
         <div className="card">
