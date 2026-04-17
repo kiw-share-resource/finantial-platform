@@ -45,10 +45,19 @@ export default function DashboardPage() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const [accountsRes, holdingsRes] = await Promise.all([
+        const [accountsRes, holdingsRes, widgetsRes] = await Promise.all([
           fetch('/api/accounts'),
           fetch('/api/holdings'),
+          fetch('/api/widgets'),
         ])
+
+        // Load saved widget config
+        if (widgetsRes.ok) {
+          const saved = await widgetsRes.json()
+          if (saved.widgets && saved.widgets.length > 0) {
+            setWidgetConfigs(saved.widgets)
+          }
+        }
 
         if (accountsRes.ok) {
           const accounts: Account[] = await accountsRes.json()
