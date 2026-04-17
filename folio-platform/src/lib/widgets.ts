@@ -13,6 +13,8 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
   { id: 'income-expense-bar', name: 'Income vs Expense', description: 'Monthly bar chart', defaultEnabled: true, size: 'full' },
   { id: 'spending-heatmap', name: 'Spending Heatmap', description: 'Calendar view of daily expenses', defaultEnabled: false, size: 'full' },
   { id: 'risk-return-scatter', name: 'Risk vs Return', description: 'Scatter plot per asset', defaultEnabled: false, size: 'half' },
+  { id: 'recent-transactions', name: 'Recent Transactions', description: 'Last few transactions across accounts', defaultEnabled: true, size: 'full' },
+  { id: 'quick-actions', name: 'Quick Actions', description: 'Upload, add investment, add account', defaultEnabled: true, size: 'full' },
 ]
 
 export const PRESETS = {

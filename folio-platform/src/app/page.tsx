@@ -1,65 +1,196 @@
-import Image from "next/image";
+'use client'
 
-export default function Home() {
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { WidgetGrid } from '@/components/dashboard/widget-grid'
+import { WidgetWrapper } from '@/components/dashboard/widget-wrapper'
+import { NetWorth } from '@/components/dashboard/net-worth'
+import { AssetBreakdown } from '@/components/dashboard/asset-breakdown'
+import { RecentTransactions } from '@/components/dashboard/recent-transactions'
+import { QuickActions } from '@/components/dashboard/quick-actions'
+import { WIDGET_DEFINITIONS } from '@/lib/widgets'
+import type { WidgetConfig } from '@/types'
+
+interface Account {
+  id: string
+  type: string
+  balance: number
+  currency: string
+}
+
+interface Holding {
+  id: string
+  assetType: string
+  costBasis: number
+  currency: string
+}
+
+function buildDefaultConfigs(): WidgetConfig[] {
+  return WIDGET_DEFINITIONS.map((def, i) => ({
+    id: def.id,
+    enabled: def.defaultEnabled,
+    order: i,
+  }))
+}
+
+export default function DashboardPage() {
+  const [widgetConfigs, setWidgetConfigs] = useState<WidgetConfig[]>(buildDefaultConfigs)
+
+  const [cash, setCash] = useState(0)
+  const [creditCards, setCreditCards] = useState(0)
+  const [investments, setInvestments] = useState(0)
+  const [gold, setGold] = useState(0)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const [accountsRes, holdingsRes] = await Promise.all([
+          fetch('/api/accounts'),
+          fetch('/api/holdings'),
+        ])
+
+        if (accountsRes.ok) {
+          const accounts: Account[] = await accountsRes.json()
+          let cashSum = 0
+          let ccSum = 0
+          for (const acc of accounts) {
+            if (acc.type === 'savings' || acc.type === 'cash') {
+              cashSum += acc.balance
+            } else if (acc.type === 'credit') {
+              ccSum += acc.balance
+            }
+          }
+          setCash(cashSum)
+          setCreditCards(ccSum)
+        }
+
+        if (holdingsRes.ok) {
+          const holdings: Holding[] = await holdingsRes.json()
+          let invSum = 0
+          let goldSum = 0
+          for (const h of holdings) {
+            if (h.assetType === 'gold') {
+              goldSum += h.costBasis
+            } else {
+              invSum += h.costBasis
+            }
+          }
+          setInvestments(invSum)
+          setGold(goldSum)
+        }
+      } finally {
+        setLoading(false)
+      }
+    }
+    fetchData()
+  }, [])
+
+  const total = cash + investments + gold + creditCards
+  const monthlyChange = 0 // placeholder — no historical data yet
+
+  async function handleConfigChange(configs: WidgetConfig[]) {
+    setWidgetConfigs(configs)
+    try {
+      await fetch('/api/widgets', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ widgets: configs, preset: 'custom' }),
+      })
+    } catch {
+      // non-blocking — UI already updated optimistically
+    }
+  }
+
+  const getDefinition = (id: string) => WIDGET_DEFINITIONS.find((d) => d.id === id)
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="flex flex-col gap-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <h1 className="text-lg font-medium" style={{ color: 'var(--text)' }}>
+          Dashboard
+        </h1>
+        <Link
+          href="/settings"
+          className="text-xs underline underline-offset-2"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          Customize
+        </Link>
+      </div>
+
+      {loading ? (
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading…</p>
+      ) : (
+        <WidgetGrid configs={widgetConfigs} onConfigChange={handleConfigChange}>
+          {({ isEnabled, onHide }) => (
+            <>
+              {/* Net Worth — always on */}
+              <WidgetWrapper
+                id="net-worth"
+                title="Net Worth"
+                size="full"
+                alwaysOn
+                onHide={onHide}
+              >
+                <NetWorth total={total} monthlyChange={monthlyChange} />
+              </WidgetWrapper>
+
+              {/* Asset Breakdown */}
+              {isEnabled('asset-breakdown') && (
+                <WidgetWrapper
+                  id="asset-breakdown"
+                  title="Asset Breakdown"
+                  size={getDefinition('asset-breakdown')?.size ?? 'full'}
+                  onHide={onHide}
+                >
+                  <div className="flex flex-col gap-3">
+                    <p className="label">Asset Breakdown</p>
+                    <AssetBreakdown
+                      cash={cash}
+                      investments={investments}
+                      creditCards={creditCards}
+                      gold={gold}
+                      total={Math.abs(cash) + Math.abs(investments) + Math.abs(gold) + Math.abs(creditCards)}
+                    />
+                  </div>
+                </WidgetWrapper>
+              )}
+
+              {/* Recent Transactions */}
+              {isEnabled('recent-transactions') && (
+                <WidgetWrapper
+                  id="recent-transactions"
+                  title="Recent Transactions"
+                  size="full"
+                  onHide={onHide}
+                >
+                  <div className="flex flex-col gap-3">
+                    <p className="label">Recent Transactions</p>
+                    <RecentTransactions />
+                  </div>
+                </WidgetWrapper>
+              )}
+
+              {/* Quick Actions */}
+              {isEnabled('quick-actions') && (
+                <WidgetWrapper
+                  id="quick-actions"
+                  title="Quick Actions"
+                  size="full"
+                  onHide={onHide}
+                >
+                  <div className="flex flex-col gap-3">
+                    <p className="label">Quick Actions</p>
+                    <QuickActions />
+                  </div>
+                </WidgetWrapper>
+              )}
+            </>
+          )}
+        </WidgetGrid>
+      )}
     </div>
-  );
+  )
 }
