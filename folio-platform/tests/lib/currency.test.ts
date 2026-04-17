@@ -15,7 +15,7 @@ describe('convertToTHB', () => {
 
 describe('formatCurrency', () => {
   it('formats THB', () => {
-    expect(formatCurrency(1234567, 'THB')).toBe('฿1,234,567')
+    expect(formatCurrency(1234567, 'THB')).toBe('฿1,234,567.00')
   })
   it('formats USD', () => {
     expect(formatCurrency(1985.5, 'USD')).toBe('$1,985.50')
@@ -24,9 +24,9 @@ describe('formatCurrency', () => {
 
 describe('formatThb', () => {
   it('formats with baht sign', () => {
-    expect(formatThb(450000)).toBe('฿450,000')
+    expect(formatThb(450000)).toBe('฿450,000.00')
   })
   it('handles negative', () => {
-    expect(formatThb(-45000)).toBe('-฿45,000')
+    expect(formatThb(-45000)).toBe('-฿45,000.00')
   })
 })
