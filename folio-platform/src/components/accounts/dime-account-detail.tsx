@@ -15,7 +15,8 @@ const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false })
 interface Platform { id: string; name: string; type: string; brandColor: string }
 interface Account {
   id: string; name: string; balance: number; type: string; currency: string
-  initialBalance: number | null; lastUpdated: string | null; platform: Platform
+  initialBalance: number | null; subBalances: Record<string, number> | null
+  lastUpdated: string | null; platform: Platform
 }
 interface Holding {
   id: string; assetSymbol: string; assetName: string; quantity: number
@@ -160,7 +161,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   }, [uploadFiles])
 
   // Sub-balances stored in account JSON
-  const subBalances = ((account as any).subBalances || {}) as Record<string, number>
+  const subBalances = (account.subBalances || {}) as Record<string, number>
 
   // Computed values
   const thbHoldings = holdings.filter((h) => h.currency === 'THB')
@@ -251,7 +252,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       })
     } else {
       // USD and FCD: store in subBalances JSON on the same account
-      const currentSub = (account as any).subBalances || {}
+      const currentSub = account.subBalances || {}
       const updatedSub = { ...currentSub, [type]: val }
       await fetch(`/api/accounts/${account.id}`, {
         method: 'PATCH',

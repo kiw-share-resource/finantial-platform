@@ -42,6 +42,7 @@ interface Account {
   lastUpdated: string | null
   accountNumber: string | null
   initialBalance: number | null
+  subBalances: Record<string, number> | null
   creditLimit: number | null
   dueDate: string | null
   minPayment: number | null
@@ -420,7 +421,7 @@ export default function AccountDetailPage() {
 
       {/* ── Investment Platform: Dime-specific template (full page) ── */}
       {account.platform.type === 'investment' && (
-        <DimeAccountDetail account={account as any} onReload={loadAccount} />
+        <DimeAccountDetail account={account} onReload={loadAccount} />
       )}
 
       {/* ── Bank / Credit Card: Standard header ── */}
