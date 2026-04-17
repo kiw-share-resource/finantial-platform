@@ -39,19 +39,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Platform not found' }, { status: 404 })
   }
 
-  // Build ScannerRegistry with available providers based on env vars
+  // Get user's AI config from DB
+  const user = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: { dashboardConfig: true },
+  })
+  const aiConfig = (user?.dashboardConfig as Record<string, string>) ?? {}
+
+  // Build ScannerRegistry — user settings override env vars
   const registry = new ScannerRegistry()
 
-  if (process.env.GEMINI_API_KEY) {
-    registry.register(new GeminiScanner(process.env.GEMINI_API_KEY))
+  const geminiKey = aiConfig.geminiKey || process.env.GEMINI_API_KEY
+  if (geminiKey) {
+    registry.register(new GeminiScanner(geminiKey))
   }
 
-  if (process.env.MINIMAX_API_KEY) {
-    registry.register(new MinimaxScanner(process.env.MINIMAX_API_KEY))
+  const minimaxKey = aiConfig.minimaxKey || process.env.MINIMAX_API_KEY
+  if (minimaxKey) {
+    registry.register(new MinimaxScanner(minimaxKey))
   }
 
-  if (process.env.OLLAMA_URL) {
-    registry.register(new OllamaScanner(process.env.OLLAMA_URL))
+  const ollamaUrl = aiConfig.ollamaUrl || process.env.OLLAMA_URL
+  if (ollamaUrl) {
+    registry.register(new OllamaScanner(ollamaUrl))
   }
 
   // Select the requested model or default

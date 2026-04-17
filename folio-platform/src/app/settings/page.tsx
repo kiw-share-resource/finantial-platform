@@ -138,6 +138,8 @@ function AIModelsTab() {
   const [defaultModel, setDefaultModel] = useState<'gemini' | 'minimax' | 'ollama'>('gemini')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
+  const [showGemini, setShowGemini] = useState(false)
+  const [showMinimax, setShowMinimax] = useState(false)
 
   async function handleSave() {
     setSaving(true)
@@ -171,25 +173,67 @@ function AIModelsTab() {
         {/* Gemini */}
         <div>
           <p className="label" style={{ marginBottom: 6 }}>Gemini API Key</p>
-          <input
-            type="password"
-            value={geminiKey}
-            onChange={(e) => setGeminiKey(e.target.value)}
-            placeholder="AIza…"
-            style={inputStyle}
-          />
+          <div style={{ position: 'relative' }}>
+            <input
+              type={showGemini ? 'text' : 'password'}
+              value={geminiKey}
+              onChange={(e) => setGeminiKey(e.target.value)}
+              placeholder="AIza…"
+              style={{ ...inputStyle, paddingRight: 40 }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowGemini(!showGemini)}
+              style={{
+                position: 'absolute',
+                right: 10,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 16,
+                color: 'var(--text-muted)',
+                padding: 4,
+              }}
+              title={showGemini ? 'Hide' : 'Show'}
+            >
+              {showGemini ? '🙈' : '👁'}
+            </button>
+          </div>
         </div>
 
         {/* Minimax */}
         <div>
           <p className="label" style={{ marginBottom: 6 }}>Minimax API Key</p>
-          <input
-            type="password"
-            value={minimaxKey}
-            onChange={(e) => setMinimaxKey(e.target.value)}
-            placeholder="••••••••"
-            style={inputStyle}
-          />
+          <div style={{ position: 'relative' }}>
+            <input
+              type={showMinimax ? 'text' : 'password'}
+              value={minimaxKey}
+              onChange={(e) => setMinimaxKey(e.target.value)}
+              placeholder="••••••••"
+              style={{ ...inputStyle, paddingRight: 40 }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowMinimax(!showMinimax)}
+              style={{
+                position: 'absolute',
+                right: 10,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 16,
+                color: 'var(--text-muted)',
+                padding: 4,
+              }}
+              title={showMinimax ? 'Hide' : 'Show'}
+            >
+              {showMinimax ? '🙈' : '👁'}
+            </button>
+          </div>
         </div>
 
         {/* Ollama URL */}
