@@ -6,7 +6,7 @@ import { DedupIndicator } from './dedup-indicator'
 
 interface ReviewTransactionsProps {
   results: DedupResult<ExtractedTransaction>[]
-  onConfirm: (selected: ExtractedTransaction[]) => void
+  onConfirm: (selected: ExtractedTransaction[]) => void | Promise<void>
   onCancel: () => void
   onRescan: () => void
 }
@@ -40,14 +40,18 @@ export function ReviewTransactions({
     })
   }
 
+  const [saving, setSaving] = useState(false)
+
   const newCount = results.filter((r) => r.status === 'new').length
   const similarCount = results.filter((r) => r.status === 'similar').length
   const dupCount = results.filter((r) => r.status === 'duplicate').length
   const importCount = checked.size
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    setSaving(true)
     const selected = [...checked].map((i) => results[i].item)
-    onConfirm(selected)
+    await onConfirm(selected)
+    setSaving(false)
   }
 
   return (
@@ -189,20 +193,21 @@ export function ReviewTransactions({
         </button>
         <button
           onClick={handleConfirm}
-          disabled={importCount === 0}
+          disabled={importCount === 0 || saving}
           style={{
             padding: '8px 16px',
             fontSize: '13px',
             fontWeight: 500,
             borderRadius: '8px',
             border: 'none',
-            backgroundColor: importCount === 0 ? 'var(--section-bg)' : 'var(--text)',
-            color: importCount === 0 ? 'var(--text-muted)' : 'var(--bg)',
-            cursor: importCount === 0 ? 'default' : 'pointer',
+            backgroundColor: (importCount === 0 || saving) ? 'var(--section-bg)' : 'var(--text)',
+            color: (importCount === 0 || saving) ? 'var(--text-muted)' : 'var(--bg)',
+            cursor: (importCount === 0 || saving) ? 'not-allowed' : 'pointer',
+            opacity: saving ? 0.7 : 1,
             transition: 'all 0.15s ease',
           }}
         >
-          Import {importCount} transaction{importCount !== 1 ? 's' : ''}
+          {saving ? 'Saving...' : `Import ${importCount} transaction${importCount !== 1 ? 's' : ''}`}
         </button>
       </div>
     </div>
