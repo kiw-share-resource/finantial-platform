@@ -82,6 +82,24 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     return () => urls.forEach((u) => { if (u) URL.revokeObjectURL(u) })
   }, [uploadFiles])
 
+  // Load USD/FCD cash balances from accounts linked to this platform
+  const [dimeCashAccounts, setDimeCashAccounts] = useState<{ name: string; balance: number; currency: string }[]>([])
+
+  function reloadCashBalances() {
+    fetch('/api/accounts')
+      .then((r) => r.json())
+      .then((data: any[]) => {
+        if (Array.isArray(data)) {
+          setDimeCashAccounts(
+            data.filter((a) => a.platformId === account.platform.id && a.id !== account.id)
+              .map((a) => ({ name: a.name, balance: a.balance, currency: a.currency }))
+          )
+        }
+      })
+  }
+
+  useEffect(() => { reloadCashBalances() }, [account.platform.id])
+
   // Computed values
   const thbHoldings = holdings.filter((h) => h.currency === 'THB')
   const usdHoldings = holdings.filter((h) => h.currency === 'USD')
@@ -166,24 +184,6 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     onReload()
     reloadCashBalances()
   }
-
-  // Load USD/FCD cash balances from accounts linked to this platform
-  const [dimeCashAccounts, setDimeCashAccounts] = useState<{ name: string; balance: number; currency: string }[]>([])
-
-  function reloadCashBalances() {
-    fetch('/api/accounts')
-      .then((r) => r.json())
-      .then((data: any[]) => {
-        if (Array.isArray(data)) {
-          setDimeCashAccounts(
-            data.filter((a) => a.platformId === account.platform.id && a.id !== account.id)
-              .map((a) => ({ name: a.name, balance: a.balance, currency: a.currency }))
-          )
-        }
-      })
-  }
-
-  useEffect(() => { reloadCashBalances() }, [account.platform.id])
 
   function reloadHoldings() {
     fetch('/api/holdings').then((r) => r.json()).then((data) => {
