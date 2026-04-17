@@ -53,6 +53,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
   const [platforms, setPlatforms] = useState<Platform[]>([])
   const [selectedPlatform, setSelectedPlatform] = useState('')
   const [name, setName] = useState('')
+  const [initialBalance, setInitialBalance] = useState('')
   const [creditLimit, setCreditLimit] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -85,7 +86,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
           platformId: selectedPlatform,
           name,
           type: config.accountType,
-          balance: 0,
+          balance: initialBalance ? parseFloat(initialBalance) : 0,
           creditLimit: creditLimit ? parseFloat(creditLimit) : undefined,
         }),
       })
@@ -264,6 +265,23 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
                   required
                 />
               </div>
+
+              {/* Initial Balance (savings and investment accounts) */}
+              {!config.showCreditLimit && (
+                <div>
+                  <label className="label" style={{ display: 'block', marginBottom: 6 }}>Initial Balance</label>
+                  <input
+                    type="number"
+                    value={initialBalance}
+                    onChange={(e) => setInitialBalance(e.target.value)}
+                    placeholder="e.g., 185000"
+                    style={inputStyle}
+                  />
+                  <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '4px 0 0' }}>
+                    Current balance — will be updated when you upload a statement
+                  </p>
+                </div>
+              )}
 
               {/* Credit Limit (credit cards only) */}
               {config.showCreditLimit && (
