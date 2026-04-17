@@ -133,16 +133,15 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
   function resetUpload() { setUploadStep('idle'); setScanResult(null); setUploadFiles([]); setScanError('') }
 
-  async function handleSaveBalance(type: string) {
+  async function handleSetInitialBalance(type: string) {
     if (!editValue) return
     setSavingBalance(true)
-    // For now, update the main account balance (Save THB)
-    // USD and FCD would be separate — stored as holdings/cash accounts later
+    const val = parseFloat(editValue)
     if (type === 'save') {
       await fetch(`/api/accounts/${account.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ balance: parseFloat(editValue) }),
+        body: JSON.stringify({ balance: val, initialBalance: val }),
       })
     }
     setSavingBalance(false)
@@ -213,9 +212,9 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
           {/* Cash Balances — vertical cards with edit button */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {[
-              { key: 'save', label: 'Dime! Save', value: account.balance, currency: 'THB', sub: 'THB savings account', badge: null },
-              { key: 'usd', label: 'Dime! USD', value: null as number | null, currency: 'USD', sub: 'USD holding account', badge: null },
-              { key: 'fcd', label: 'Dime! FCD', value: null as number | null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
+              { key: 'save', label: 'Dime! Save', value: account.balance, initial: account.initialBalance, currency: 'THB', sub: 'THB savings account', badge: null },
+              { key: 'usd', label: 'Dime! USD', value: null as number | null, initial: null as number | null, currency: 'USD', sub: 'USD holding account', badge: null },
+              { key: 'fcd', label: 'Dime! FCD', value: null as number | null, initial: null as number | null, currency: 'USD', sub: 'Foreign currency deposit', badge: '4.5% interest' },
             ].map((item) => (
               <div key={item.key} className="card" style={{ padding: '14px 16px' }}>
                 {editingBalance === item.key ? (
@@ -240,12 +239,12 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                         }}
                       />
                       <button
-                        onClick={() => handleSaveBalance(item.key)}
+                        onClick={() => handleSetInitialBalance(item.key)}
                         disabled={savingBalance}
                         className="pill pill-active"
                         style={{ border: 'none', cursor: savingBalance ? 'not-allowed' : 'pointer', fontSize: 11, padding: '6px 14px' }}
                       >
-                        {savingBalance ? '...' : 'Save'}
+                        {savingBalance ? '...' : 'Set Initial'}
                       </button>
                       <button
                         onClick={() => { setEditingBalance(null); setEditValue('') }}
@@ -275,20 +274,31 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                         <p style={{ fontSize: 18, fontWeight: 300, color: item.value !== null ? 'var(--text)' : 'var(--text-muted)', margin: 0 }}>
                           {item.value !== null ? formatCurrency(item.value, item.currency) : '—'}
                         </p>
+                        {item.initial !== null && item.initial !== undefined && item.initial > 0 && (
+                          <p style={{ fontSize: 9, color: 'var(--text-muted)', margin: '2px 0 0' }}>
+                            Initial: {formatCurrency(item.initial, item.currency)}
+                          </p>
+                        )}
                         {item.value === null && (
                           <p style={{ fontSize: 9, color: 'var(--text-muted)', margin: '2px 0 0' }}>Not set</p>
                         )}
                       </div>
-                      <button
-                        onClick={() => { setEditingBalance(item.key); setEditValue(item.value?.toString() || '') }}
-                        style={{
-                          padding: '4px 10px', fontSize: 10, borderRadius: 6,
-                          border: '1px solid var(--border)', background: 'var(--section-bg)',
-                          color: 'var(--text-muted)', cursor: 'pointer',
-                        }}
-                      >
-                        {item.value !== null ? 'Edit' : 'Set'}
-                      </button>
+                      {item.initial === null || item.initial === 0 ? (
+                        <button
+                          onClick={() => { setEditingBalance(item.key); setEditValue('') }}
+                          style={{
+                            padding: '4px 10px', fontSize: 10, borderRadius: 6,
+                            border: '1px solid var(--border)', background: 'var(--section-bg)',
+                            color: 'var(--text-muted)', cursor: 'pointer',
+                          }}
+                        >
+                          Set Initial
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: 9, color: 'var(--positive)', background: 'var(--section-bg)', padding: '2px 8px', borderRadius: 8 }}>
+                          Driven by transactions
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}

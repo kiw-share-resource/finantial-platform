@@ -55,12 +55,13 @@ export async function PATCH(
   }
 
   const body = await request.json()
-  const { balance, dueDate, minPayment, lastUpdated } = body
+  const { balance, initialBalance, dueDate, minPayment, lastUpdated } = body
 
   const account = await db.account.update({
     where: { id },
     data: {
       ...(balance !== undefined && { balance }),
+      ...(initialBalance !== undefined && { initialBalance }),
       ...(dueDate !== undefined && { dueDate: dueDate ? new Date(dueDate) : null }),
       ...(minPayment !== undefined && { minPayment }),
       ...(lastUpdated !== undefined && { lastUpdated: new Date(lastUpdated) }),
