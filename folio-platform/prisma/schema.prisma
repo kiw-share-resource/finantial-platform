@@ -17,9 +17,23 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  accounts  Account[]
-  holdings  Holding[]
-  sessions  Session[]
+  accounts      Account[]
+  holdings      Holding[]
+  sessions      Session[]
+  activityLogs  ActivityLog[]
+}
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  userId      String
+  action      String   // "account.created" | "statement.uploaded" | "statement.scanned" | "transactions.imported" | "holdings.updated" | "account.deleted" | "settings.changed"
+  description String
+  metadata    Json?    // extra context: { accountId, platformName, model, count, fileName, etc. }
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model Session {
@@ -50,8 +64,9 @@ model Account {
   platformId    String
   name          String
   type          String
-  accountNumber String?
-  balance       Float     @default(0)
+  accountNumber  String?
+  initialBalance Float     @default(0)
+  balance        Float     @default(0)
   currency     String    @default("THB")
   creditLimit  Float?
   dueDate      DateTime?

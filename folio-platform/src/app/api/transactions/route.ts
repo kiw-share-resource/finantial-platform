@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { createFingerprint } from '@/lib/dedup'
+import { logActivity } from '@/lib/activity'
 import type { ExtractedTransaction } from '@/types'
 
 export async function GET(request: NextRequest) {
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
   // Verify account ownership
   const account = await db.account.findUnique({
     where: { id: accountId },
-    select: { userId: true, currency: true },
+    select: { userId: true, currency: true, initialBalance: true },
   })
 
   if (!account || account.userId !== session.user.id) {
@@ -100,13 +101,13 @@ export async function POST(request: NextRequest) {
     )
   )
 
-  // Recalculate account balance — sum all transactions
+  // Recalculate account balance — initialBalance + sum of all transactions
   const aggregate = await db.transaction.aggregate({
     where: { accountId },
     _sum: { amount: true },
   })
 
-  const newBalance = aggregate._sum.amount ?? 0
+  const newBalance = (account.initialBalance ?? 0) + (aggregate._sum.amount ?? 0)
 
   // Update account with new balance, lastUpdated, and optional metadata
   const updatedAccount = await db.account.update({
@@ -118,6 +119,10 @@ export async function POST(request: NextRequest) {
       ...(metadata?.minPayment !== undefined && { minPayment: metadata.minPayment }),
       ...(metadata?.creditLimit !== undefined && { creditLimit: metadata.creditLimit }),
     },
+  })
+
+  await logActivity(session.user.id, 'transactions.imported', `Imported ${created.length} transactions`, {
+    accountId, count: created.length, newBalance,
   })
 
   return NextResponse.json(

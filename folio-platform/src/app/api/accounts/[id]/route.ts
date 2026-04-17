@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { logActivity } from '@/lib/activity'
 
 export async function GET(
   _request: NextRequest,
@@ -91,6 +92,10 @@ export async function DELETE(
   }
 
   await db.account.delete({ where: { id } })
+
+  await logActivity(session.user.id, 'account.deleted', `Deleted account "${existing.name}"`, {
+    accountId: id, accountName: existing.name,
+  })
 
   return NextResponse.json({ success: true })
 }

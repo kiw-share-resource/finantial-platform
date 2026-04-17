@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { logActivity } from '@/lib/activity'
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -44,12 +45,16 @@ export async function POST(request: NextRequest) {
         name,
         type,
         ...(accountNumber && { accountNumber }),
-      ...(balance !== undefined && { balance }),
+        ...(balance !== undefined && { balance, initialBalance: balance }),
         ...(currency !== undefined && { currency }),
         ...(creditLimit !== undefined && { creditLimit }),
         ...(dueDate !== undefined && { dueDate: new Date(dueDate) }),
       },
       include: { platform: true },
+    })
+
+    await logActivity(session.user.id, 'account.created', `Created account "${name}" on ${account.platform.name}`, {
+      accountId: account.id, platformName: account.platform.name, type, balance,
     })
 
     return NextResponse.json(account, { status: 201 })

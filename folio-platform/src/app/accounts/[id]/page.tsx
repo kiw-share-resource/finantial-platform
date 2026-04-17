@@ -47,7 +47,15 @@ interface Account {
 }
 
 type Filter = 'all' | 'in' | 'out'
-type Tab = 'overview' | 'activity' | 'upload'
+type Tab = 'overview' | 'activity' | 'audit' | 'upload'
+
+interface ActivityLog {
+  id: string
+  action: string
+  description: string
+  metadata: Record<string, unknown> | null
+  createdAt: string
+}
 
 // ── Helpers ──────────────────────────────────────────────
 
@@ -216,6 +224,8 @@ export default function AccountDetailPage() {
   const [tab, setTab] = useState<Tab>('overview')
   const [filter, setFilter] = useState<Filter>('all')
   const [selectedDay, setSelectedDay] = useState<{ date: string; txns: Transaction[] } | null>(null)
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([])
+  const [activityLoading, setActivityLoading] = useState(false)
 
   // Upload state
   const [uploadStep, setUploadStep] = useState<'idle' | 'upload' | 'scanning' | 'review'>('idle')
@@ -240,6 +250,18 @@ export default function AccountDetailPage() {
   }
 
   useEffect(() => { loadAccount() }, [id])
+
+  // Load activity logs when audit tab is selected
+  useEffect(() => {
+    if (tab === 'audit' && id) {
+      setActivityLoading(true)
+      fetch(`/api/activity?accountId=${id}`)
+        .then((r) => r.json())
+        .then((data) => { if (Array.isArray(data)) setActivityLogs(data) })
+        .catch(() => {})
+        .finally(() => setActivityLoading(false))
+    }
+  }, [tab, id])
 
   // Computed stats
   const stats = useMemo(() => {
@@ -384,7 +406,8 @@ export default function AccountDetailPage() {
       <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
         {([
           { id: 'overview' as Tab, label: 'Overview' },
-          { id: 'activity' as Tab, label: 'Activity Log' },
+          { id: 'activity' as Tab, label: 'Transactions' },
+          { id: 'audit' as Tab, label: 'Activity Log' },
           { id: 'upload' as Tab, label: 'Upload' },
         ]).map((t) => (
           <button
@@ -649,6 +672,101 @@ export default function AccountDetailPage() {
                   ))}
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ══════════════ AUDIT / ACTIVITY LOG TAB ══════════════ */}
+      {tab === 'audit' && (
+        <div>
+          <p className="label" style={{ marginBottom: 12 }}>User Activity</p>
+
+          {activityLoading && (
+            <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading...</p>
+          )}
+
+          {!activityLoading && activityLogs.length === 0 && (
+            <div className="card" style={{ textAlign: 'center', padding: '32px 20px' }}>
+              <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>No activity recorded yet</p>
+            </div>
+          )}
+
+          {!activityLoading && activityLogs.length > 0 && (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              {activityLogs.map((log, i) => {
+                const actionIcons: Record<string, string> = {
+                  'account.created': '＋',
+                  'account.deleted': '✕',
+                  'statement.uploaded': '↑',
+                  'statement.scanned': '⊙',
+                  'transactions.imported': '↓',
+                  'holdings.updated': '↻',
+                  'settings.changed': '⚙',
+                  'user.login': '→',
+                }
+                const actionColors: Record<string, string> = {
+                  'account.created': 'var(--positive)',
+                  'account.deleted': 'var(--negative)',
+                  'transactions.imported': 'var(--positive)',
+                  'holdings.updated': 'var(--warning)',
+                }
+                const icon = actionIcons[log.action] ?? '•'
+                const color = actionColors[log.action] ?? 'var(--text-muted)'
+                const time = new Date(log.createdAt)
+                const timeStr = time.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+
+                return (
+                  <div key={log.id} style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 12,
+                    padding: '12px 16px',
+                    borderTop: i === 0 ? 'none' : '1px solid var(--border)',
+                  }}>
+                    {/* Icon */}
+                    <div style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: '50%',
+                      background: 'var(--section-bg)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 12,
+                      color,
+                      flexShrink: 0,
+                      marginTop: 2,
+                    }}>
+                      {icon}
+                    </div>
+
+                    {/* Content */}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <p style={{ fontSize: 13, color: 'var(--text)', margin: 0, lineHeight: 1.4 }}>
+                        {log.description}
+                      </p>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 4, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{timeStr}</span>
+                        <span style={{
+                          fontSize: 9,
+                          color: 'var(--text-muted)',
+                          background: 'var(--section-bg)',
+                          padding: '1px 6px',
+                          borderRadius: 8,
+                        }}>
+                          {log.action}
+                        </span>
+                        {log.metadata && typeof log.metadata === 'object' && 'count' in log.metadata && (
+                          <span style={{ fontSize: 9, color: 'var(--text-muted)', background: 'var(--section-bg)', padding: '1px 6px', borderRadius: 8 }}>
+                            {String(log.metadata.count)} items
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
         </div>
