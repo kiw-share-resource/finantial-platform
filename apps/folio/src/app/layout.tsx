@@ -3,7 +3,6 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/shared/theme/theme-provider";
 import { SessionProvider } from "@/components/ui/session-provider";
-import { Nav } from "@/components/ui/nav";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -11,8 +10,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Folio",
-  description: "Personal finance portfolio tracker",
+  title: "financial-platform",
+  description: "Personal finance portfolio tracker + order flow strategy research",
 };
 
 const themeScript = `
@@ -38,14 +37,9 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body style={{ fontFamily: "'Inter', sans-serif", minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <body style={{ fontFamily: "'Inter', sans-serif", minHeight: "100vh" }}>
         <SessionProvider>
-          <ThemeProvider>
-            <Nav />
-            <main style={{ maxWidth: 960, width: '100%', margin: '0 auto', padding: '24px 20px', flex: 1 }}>
-              {children}
-            </main>
-          </ThemeProvider>
+          <ThemeProvider>{children}</ThemeProvider>
         </SessionProvider>
       </body>
     </html>
