@@ -33,7 +33,9 @@ def test_ws_unknown_symbol_closes(monkeypatch) -> None:  # type: ignore[no-untyp
     monkeypatch.setenv("EXCHANGE", "synthetic")
     monkeypatch.setenv("STRATEGY_SYMBOLS", "BTCUSDT")
     monkeypatch.setenv("BINANCE_BACKFILL_HOURS", "0")
-    with TestClient(app) as client:
-        with pytest.raises(WebSocketDisconnect):
-            with client.websocket_connect("/ws/candles/DOGEUSDT"):
-                pass
+    with (
+        TestClient(app) as client,
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/ws/candles/DOGEUSDT"),
+    ):
+        pass
