@@ -2,7 +2,7 @@
 
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { WidgetWrapper } from '@/components/dashboard/widget-wrapper'
+import { WidgetWrapper } from '@/components/folio/dashboard/widget-wrapper'
 
 interface Props {
   id: string

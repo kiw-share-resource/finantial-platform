@@ -15,21 +15,21 @@ import {
   arrayMove,
   rectSortingStrategy,
 } from '@dnd-kit/sortable'
-import { SortableWidget } from '@/components/dashboard/sortable-widget'
-import { NetWorth } from '@/components/dashboard/net-worth'
-import { AssetBreakdown } from '@/components/dashboard/asset-breakdown'
-import { RecentTransactions } from '@/components/dashboard/recent-transactions'
-import { QuickActions } from '@/components/dashboard/quick-actions'
-import { AllocationDonut } from '@/components/charts/allocation-donut'
-import { PlatformTreemap } from '@/components/charts/platform-treemap'
-import { SavingsGauge } from '@/components/charts/savings-gauge'
-import { IncomeExpenseBar } from '@/components/charts/income-expense-bar'
-import { SpendingHeatmap } from '@/components/charts/spending-heatmap'
-import { HealthRadar } from '@/components/charts/health-radar'
-import { TxnExplorer, type ExplorerTransaction } from '@/components/dashboard/txn-explorer'
-import { TxnHeatmap } from '@/components/dashboard/txn-heatmap'
-import { PeriodSelector } from '@/components/dashboard/period-selector'
-import type { PeriodFilter } from '@/components/dashboard/txn-filters'
+import { SortableWidget } from '@/components/folio/dashboard/sortable-widget'
+import { NetWorth } from '@/components/folio/dashboard/net-worth'
+import { AssetBreakdown } from '@/components/folio/dashboard/asset-breakdown'
+import { RecentTransactions } from '@/components/folio/dashboard/recent-transactions'
+import { QuickActions } from '@/components/folio/dashboard/quick-actions'
+import { AllocationDonut } from '@/components/folio/charts/allocation-donut'
+import { PlatformTreemap } from '@/components/folio/charts/platform-treemap'
+import { SavingsGauge } from '@/components/folio/charts/savings-gauge'
+import { IncomeExpenseBar } from '@/components/folio/charts/income-expense-bar'
+import { SpendingHeatmap } from '@/components/folio/charts/spending-heatmap'
+import { HealthRadar } from '@/components/folio/charts/health-radar'
+import { TxnExplorer, type ExplorerTransaction } from '@/components/folio/dashboard/txn-explorer'
+import { TxnHeatmap } from '@/components/folio/dashboard/txn-heatmap'
+import { PeriodSelector } from '@/components/folio/dashboard/period-selector'
+import type { PeriodFilter } from '@/components/folio/dashboard/txn-filters'
 import { WIDGET_DEFINITIONS } from '@/lib/widgets'
 import type { WidgetConfig } from '@/types'
 
@@ -110,10 +110,10 @@ export default function DashboardPage() {
     async function fetchData() {
       try {
         const [accountsRes, holdingsRes, txnsRes, widgetsRes] = await Promise.all([
-          fetch('/api/accounts'),
-          fetch('/api/holdings'),
-          fetch('/api/transactions'),
-          fetch('/api/widgets'),
+          fetch('/api/folio/accounts'),
+          fetch('/api/folio/holdings'),
+          fetch('/api/folio/transactions'),
+          fetch('/api/folio/widgets'),
         ])
 
         if (widgetsRes.ok) {
@@ -281,7 +281,7 @@ export default function DashboardPage() {
   async function persistConfigs(next: WidgetConfig[]) {
     setWidgetConfigs(next)
     try {
-      await fetch('/api/widgets', {
+      await fetch('/api/folio/widgets', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ widgets: next, preset: 'custom' }),

@@ -1,6 +1,6 @@
 'use client'
 
-import type { PeriodFilter } from '@/components/dashboard/txn-filters'
+import type { PeriodFilter } from '@/components/folio/dashboard/txn-filters'
 
 interface Props {
   period: PeriodFilter

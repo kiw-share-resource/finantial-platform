@@ -3,11 +3,11 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { DropZone } from '@/components/upload/drop-zone'
-import { ModelSelector } from '@/components/upload/model-selector'
-import { ScanProgress } from '@/components/upload/scan-progress'
-import { ReviewTransactions } from '@/components/upload/review-transactions'
-import { ReviewHoldings } from '@/components/upload/review-holdings'
+import { DropZone } from '@/components/folio/upload/drop-zone'
+import { ModelSelector } from '@/components/folio/upload/model-selector'
+import { ScanProgress } from '@/components/folio/upload/scan-progress'
+import { ReviewTransactions } from '@/components/folio/upload/review-transactions'
+import { ReviewHoldings } from '@/components/folio/upload/review-holdings'
 
 interface Platform {
   id: string
@@ -43,7 +43,7 @@ export default function UploadPage() {
   const [scanResult, setScanResult] = useState<any>(null)
 
   useEffect(() => {
-    fetch('/api/accounts')
+    fetch('/api/folio/accounts')
       .then((r) => r.json())
       .then((data) => { if (Array.isArray(data)) setAccounts(data) })
       .catch(() => {})
@@ -72,7 +72,7 @@ export default function UploadPage() {
     formData.append('accountId', selectedAccount.id)
 
     try {
-      const res = await fetch('/api/scan', { method: 'POST', body: formData })
+      const res = await fetch('/api/folio/scan', { method: 'POST', body: formData })
       const data = await res.json()
       setScanResult(data)
       setStep('review')
@@ -83,7 +83,7 @@ export default function UploadPage() {
 
   async function handleConfirmTransactions(transactions: any[]) {
     if (!selectedAccount) return
-    await fetch('/api/transactions', {
+    await fetch('/api/folio/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -97,7 +97,7 @@ export default function UploadPage() {
 
   async function handleConfirmHoldings(holdings: any[], cash: any[]) {
     if (!selectedAccount) return
-    await fetch('/api/holdings', {
+    await fetch('/api/folio/holdings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

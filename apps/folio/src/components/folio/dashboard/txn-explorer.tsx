@@ -9,7 +9,7 @@ import {
   type FlowDirection,
   type AccountTypeFilter,
   type PeriodFilter,
-} from '@/components/dashboard/txn-filters'
+} from '@/components/folio/dashboard/txn-filters'
 
 interface TxnAccount {
   id: string

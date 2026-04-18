@@ -84,7 +84,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
   const [error, setError] = useState('')
 
   useEffect(() => {
-    fetch('/api/platforms').then((r) => r.json()).then(setPlatforms)
+    fetch('/api/folio/platforms').then((r) => r.json()).then(setPlatforms)
   }, [])
 
   const selectedPlatformData = platforms.find((p) => p.id === selectedPlatform)
@@ -115,7 +115,7 @@ export function CreateAccountModal({ onClose, onCreated }: CreateAccountModalPro
     setSaving(true)
     setError('')
     try {
-      const res = await fetch('/api/accounts', {
+      const res = await fetch('/api/folio/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

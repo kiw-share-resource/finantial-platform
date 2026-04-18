@@ -4,13 +4,13 @@ import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useTheme } from '@/shared/theme/theme-provider'
 import { formatThb, formatCurrency } from '@/lib/currency'
-import { DropZone } from '@/components/upload/drop-zone'
-import { ModelSelector } from '@/components/upload/model-selector'
-import { ScanProgress } from '@/components/upload/scan-progress'
-import { ReviewHoldings } from '@/components/upload/review-holdings'
-import { ReviewTransactions } from '@/components/upload/review-transactions'
-import { InitialHoldingRow } from '@/components/accounts/initial-holding-row'
-import { HoldingEditForm } from '@/components/accounts/holding-edit-form'
+import { DropZone } from '@/components/folio/upload/drop-zone'
+import { ModelSelector } from '@/components/folio/upload/model-selector'
+import { ScanProgress } from '@/components/folio/upload/scan-progress'
+import { ReviewHoldings } from '@/components/folio/upload/review-holdings'
+import { ReviewTransactions } from '@/components/folio/upload/review-transactions'
+import { InitialHoldingRow } from '@/components/folio/accounts/initial-holding-row'
+import { HoldingEditForm } from '@/components/folio/accounts/holding-edit-form'
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false })
 
@@ -62,7 +62,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   async function fetchPrices() {
     setFetchingPrices(true)
     try {
-      const res = await fetch('/api/prices', { method: 'POST' })
+      const res = await fetch('/api/folio/prices', { method: 'POST' })
       if (res.ok) {
         const data = await res.json()
         const map: Record<string, { price: number; currency: string }> = {}
@@ -149,7 +149,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     setAddingStock(true)
     setStockError('')
     try {
-      const res = await fetch('/api/holdings', {
+      const res = await fetch('/api/folio/holdings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -203,7 +203,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Load holdings
   useEffect(() => {
     setLoadingHoldings(true)
-    fetch('/api/holdings')
+    fetch('/api/folio/holdings')
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data)) setHoldings(data.filter((h: Holding) => h.platform.id === account.platform.id))
@@ -244,7 +244,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     formData.append('scanType', scanType === 'transactions' ? 'transactions' : 'balance')
 
     try {
-      const res = await fetch('/api/scan', { method: 'POST', body: formData })
+      const res = await fetch('/api/folio/scan', { method: 'POST', body: formData })
       const data = await res.json()
       if (!res.ok) { setScanError(data.error || 'Scan failed'); setUploadStep('preview'); return }
       if (!data.holdings?.length && !data.cashBalances?.length && !data.results?.length) {
@@ -255,7 +255,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   }
 
   async function handleConfirmHoldings(h: any[], cash: any[]) {
-    await fetch('/api/holdings', {
+    await fetch('/api/folio/holdings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ platformId: account.platform.id, accountId: account.id, holdings: h, cashBalances: cash }),
@@ -264,7 +264,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   }
 
   async function handleConfirmTransactions(transactions: any[]) {
-    await fetch('/api/transactions', {
+    await fetch('/api/folio/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accountId: account.id, transactions }),
@@ -274,14 +274,14 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
 
   async function handleConfirmStockOrders(transactions: any[]) {
     // Save transactions (cash flow)
-    await fetch('/api/transactions', {
+    await fetch('/api/folio/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accountId: account.id, transactions }),
     })
     // Save holdings (stock positions)
     if (scanResult?.holdings?.length) {
-      await fetch('/api/holdings', {
+      await fetch('/api/folio/holdings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -338,7 +338,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   }
 
   function reloadHoldings() {
-    fetch('/api/holdings').then((r) => r.json()).then((data) => {
+    fetch('/api/folio/holdings').then((r) => r.json()).then((data) => {
       if (Array.isArray(data)) setHoldings(data.filter((h: Holding) => h.platform.id === account.platform.id))
     })
   }

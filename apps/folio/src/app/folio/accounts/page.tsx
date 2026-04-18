@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AccountCard } from '@/components/accounts/account-card'
-import { CreateAccountModal } from '@/components/accounts/create-account-modal'
+import { AccountCard } from '@/components/folio/accounts/account-card'
+import { CreateAccountModal } from '@/components/folio/accounts/create-account-modal'
 import { formatThb } from '@/lib/currency'
 
 interface Platform {
@@ -34,7 +34,7 @@ export default function AccountsPage() {
   }
 
   function loadAccounts() {
-    fetch('/api/accounts')
+    fetch('/api/folio/accounts')
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data)) setAccounts(data)

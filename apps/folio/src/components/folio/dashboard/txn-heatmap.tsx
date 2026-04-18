@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { SpendingHeatmap } from '@/components/charts/spending-heatmap'
-import type { ExplorerTransaction } from '@/components/dashboard/txn-explorer'
+import { SpendingHeatmap } from '@/components/folio/charts/spending-heatmap'
+import type { ExplorerTransaction } from '@/components/folio/dashboard/txn-explorer'
 import {
   TxnFilters,
   UNCATEGORIZED,
@@ -10,7 +10,7 @@ import {
   type FlowDirection,
   type AccountTypeFilter,
   type PeriodFilter,
-} from '@/components/dashboard/txn-filters'
+} from '@/components/folio/dashboard/txn-filters'
 
 interface Props {
   transactions: ExplorerTransaction[]

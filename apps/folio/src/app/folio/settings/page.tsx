@@ -160,7 +160,7 @@ function AIModelsTab() {
     setSaving(true)
     setMessage('')
     try {
-      const res = await fetch('/api/settings/ai', {
+      const res = await fetch('/api/folio/settings/ai', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ geminiKey, minimaxKey, ollamaUrl, defaultModel }),
@@ -375,7 +375,7 @@ function WidgetsTab() {
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    fetch('/api/widgets')
+    fetch('/api/folio/widgets')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.widgets && data.widgets.length > 0) {
@@ -432,7 +432,7 @@ function WidgetsTab() {
     setMessage('')
     const widgets = configs.map((c, i) => ({ ...c, order: i }))
     try {
-      const res = await fetch('/api/widgets', {
+      const res = await fetch('/api/folio/widgets', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ widgets }),

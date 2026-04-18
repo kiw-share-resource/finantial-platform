@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { PortfolioSummary } from '@/components/investments/portfolio-summary'
-import { AllocationBar } from '@/components/investments/allocation-bar'
+import { PortfolioSummary } from '@/components/folio/investments/portfolio-summary'
+import { AllocationBar } from '@/components/folio/investments/allocation-bar'
 import { formatCurrency } from '@/lib/currency'
 
 // Colors by asset type
@@ -53,7 +53,7 @@ export default function InvestmentsPage() {
   const [usdToThb, setUsdToThb] = useState<number>(35.0) // fallback
 
   useEffect(() => {
-    fetch('/api/holdings')
+    fetch('/api/folio/holdings')
       .then((res) => res.json())
       .then((data) => {
         setHoldings(Array.isArray(data) ? data : [])
@@ -71,7 +71,7 @@ export default function InvestmentsPage() {
     e.preventDefault()
     setUpdatingPrices(true)
     try {
-      await fetch('/api/prices', { method: 'POST' })
+      await fetch('/api/folio/prices', { method: 'POST' })
     } finally {
       setUpdatingPrices(false)
     }

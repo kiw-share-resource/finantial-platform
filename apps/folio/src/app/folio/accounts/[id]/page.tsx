@@ -4,14 +4,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { formatThb } from '@/lib/currency'
-import { DropZone } from '@/components/upload/drop-zone'
-import { ModelSelector } from '@/components/upload/model-selector'
-import { ScanProgress } from '@/components/upload/scan-progress'
-import { ReviewTransactions } from '@/components/upload/review-transactions'
-import { ReviewHoldings } from '@/components/upload/review-holdings'
-import { AccountCharts } from '@/components/accounts/account-charts'
-import { DimeAccountDetail } from '@/components/accounts/dime-account-detail'
-import { TransactionEditForm } from '@/components/accounts/transaction-edit-form'
+import { DropZone } from '@/components/folio/upload/drop-zone'
+import { ModelSelector } from '@/components/folio/upload/model-selector'
+import { ScanProgress } from '@/components/folio/upload/scan-progress'
+import { ReviewTransactions } from '@/components/folio/upload/review-transactions'
+import { ReviewHoldings } from '@/components/folio/upload/review-holdings'
+import { AccountCharts } from '@/components/folio/accounts/account-charts'
+import { DimeAccountDetail } from '@/components/folio/accounts/dime-account-detail'
+import { TransactionEditForm } from '@/components/folio/accounts/transaction-edit-form'
 
 interface Platform {
   id: string
@@ -338,7 +338,7 @@ export default function AccountDetailPage() {
     formData.append('accountId', account.id)
 
     try {
-      const res = await fetch('/api/scan', { method: 'POST', body: formData })
+      const res = await fetch('/api/folio/scan', { method: 'POST', body: formData })
       const data = await res.json()
       if (!res.ok) {
         setScanError(data.error || `Scan failed (${res.status})`)
@@ -383,7 +383,7 @@ export default function AccountDetailPage() {
 
   async function handleConfirmHoldings(holdings: any[], cash: any[]) {
     if (!account) return
-    await fetch('/api/holdings', {
+    await fetch('/api/folio/holdings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -401,7 +401,7 @@ export default function AccountDetailPage() {
 
   async function handleConfirmTransactions(transactions: any[]) {
     if (!account) return
-    await fetch('/api/transactions', {
+    await fetch('/api/folio/transactions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accountId: account.id, transactions, metadata: scanResult?.metadata }),

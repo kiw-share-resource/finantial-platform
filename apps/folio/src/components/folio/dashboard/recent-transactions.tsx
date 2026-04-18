@@ -20,7 +20,7 @@ export function RecentTransactions() {
     async function load() {
       try {
         // Fetch accounts first, then get recent transactions from the first few accounts
-        const accountsRes = await fetch('/api/accounts')
+        const accountsRes = await fetch('/api/folio/accounts')
         if (!accountsRes.ok) return
 
         const accounts: { id: string }[] = await accountsRes.json()

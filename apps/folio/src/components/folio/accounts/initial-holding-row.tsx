@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { formatCurrency } from '@/lib/currency'
-import { HoldingEditForm, type HoldingEditable } from '@/components/accounts/holding-edit-form'
+import { HoldingEditForm, type HoldingEditable } from '@/components/folio/accounts/holding-edit-form'
 
 interface Props {
   holding: HoldingEditable
