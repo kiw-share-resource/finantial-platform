@@ -1,63 +1,115 @@
 'use client'
 
 import ReactECharts from 'echarts-for-react'
+import * as echarts from 'echarts'
+import { useCallback } from 'react'
 import type { FPCandle } from './types'
+
+export type FootprintMode = 'volume' | 'bidAsk'
 
 export interface FootprintChartProps {
   candles: FPCandle[]
   height?: number
   bucketSize?: number
+  mode?: FootprintMode
+  groupId?: string
 }
 
-export function buildChartOption(candles: FPCandle[], bucketSize: number = 10): Record<string, unknown> {
-  let maxVol = 0.001
-  for (const c of candles) {
-    for (const lv of c.levels) {
-      const b = parseFloat(lv.buy_vol)
-      const s = parseFloat(lv.sell_vol)
-      if (b > maxVol) maxVol = b
-      if (s > maxVol) maxVol = s
-    }
-  }
+const GREEN = '#26a69a'
+const RED = '#ef5350'
+const NEUTRAL = '#555555'
+
+interface CellRenderCtx {
+  candles: FPCandle[]
+  bucketSize: number
+  mode: FootprintMode
+}
+
+function imbalanceColor(buy: number, sell: number): { fill: string; opacity: number } {
+  const total = buy + sell
+  if (total <= 0) return { fill: NEUTRAL, opacity: 0.2 }
+  const imb = (buy - sell) / total
+  if (imb > 0.05) return { fill: GREEN, opacity: 0.35 + Math.abs(imb) * 0.55 }
+  if (imb < -0.05) return { fill: RED, opacity: 0.35 + Math.abs(imb) * 0.55 }
+  return { fill: NEUTRAL, opacity: 0.2 }
+}
+
+function cellLabel(buy: number, sell: number, mode: FootprintMode): string {
+  if (mode === 'volume') return (buy + sell).toFixed(0)
+  return `${buy.toFixed(0)}×${sell.toFixed(0)}`
+}
+
+export function buildChartOption(
+  candles: FPCandle[],
+  opts: { bucketSize?: number; mode?: FootprintMode } = {},
+): Record<string, unknown> {
+  const bucketSize = opts.bucketSize ?? 10
+  const mode: FootprintMode = opts.mode ?? 'bidAsk'
+  const times = candles.map((c) => c.open_time)
+  const ctx: CellRenderCtx = { candles, bucketSize, mode }
+
+  const zoomCount = Math.min(80, Math.max(1, candles.length))
+  const zoomStart = candles.length > 0
+    ? ((candles.length - zoomCount) / candles.length) * 100
+    : 0
 
   return {
     animation: false,
-    grid: { left: 60, right: 20, top: 20, bottom: 60 },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross' },
+      formatter: (params: unknown) => {
+        const arr = params as Array<{ dataIndex: number }>
+        const idx = arr[0]?.dataIndex
+        if (idx == null) return ''
+        const c = candles[idx]
+        if (!c) return ''
+        return [
+          `<b>${c.open_time}</b>`,
+          `O ${c.open}  H ${c.high}  L ${c.low}  C ${c.close}`,
+          `Vol ${c.total_volume}   Δ ${parseFloat(c.delta).toFixed(2)}`,
+        ].join('<br/>')
+      },
     },
+    grid: { left: 60, right: 60, top: 20, bottom: 50 },
     xAxis: {
       type: 'category',
-      data: candles.map(c => c.open_time),
+      data: times,
       axisLabel: {
         formatter: (val: string) => {
           const d = new Date(val)
           return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
         },
         rotate: 45,
+        fontSize: 10,
       },
     },
     yAxis: {
       type: 'value',
       scale: true,
+      position: 'right',
       splitLine: { show: true, lineStyle: { color: '#2a2a2a' } },
+      axisLabel: { fontSize: 10 },
     },
+    dataZoom: [
+      { type: 'inside', start: zoomStart, end: 100 },
+      { type: 'slider', start: zoomStart, end: 100, bottom: 10, height: 14 },
+    ],
     series: [
       {
         name: 'OHLC',
         type: 'candlestick',
-        data: candles.map(c => [
+        data: candles.map((c) => [
           parseFloat(c.open),
           parseFloat(c.close),
           parseFloat(c.low),
           parseFloat(c.high),
         ]),
         itemStyle: {
-          color: '#26a69a',
-          color0: '#ef5350',
-          borderColor: '#26a69a',
-          borderColor0: '#ef5350',
+          color: 'rgba(38,166,154,0.15)',
+          color0: 'rgba(239,83,80,0.15)',
+          borderColor: GREEN,
+          borderColor0: RED,
         },
         z: 1,
       },
@@ -65,55 +117,93 @@ export function buildChartOption(candles: FPCandle[], bucketSize: number = 10): 
         name: 'Footprint',
         type: 'custom',
         data: candles.map((_, i) => i),
-        renderItem: (params: any, api: any) => {
-          const idx = params.dataIndex as number
-          const candle = candles[idx]
-          if (!candle || candle.levels.length === 0) {
-            return { type: 'group', children: [] }
-          }
-          const candleWidth = api.size([1, 0])[0] * 0.8
-          const children: unknown[] = []
-          for (const level of candle.levels) {
-            const price = parseFloat(level.price)
-            const [cx, y1] = api.coord([idx, price])
-            const [, y2] = api.coord([idx, price + bucketSize])
-            const top = Math.min(y1, y2)
-            const h = Math.max(Math.abs(y2 - y1), 1)
-            const buy = parseFloat(level.buy_vol)
-            const sell = parseFloat(level.sell_vol)
-            if (buy > 0) {
-              const w = (buy / maxVol) * (candleWidth / 2)
-              children.push({
-                type: 'rect',
-                shape: { x: cx - w, y: top, width: w, height: h },
-                style: { fill: '#26a69a', opacity: 0.65 },
-              })
-            }
-            if (sell > 0) {
-              const w = (sell / maxVol) * (candleWidth / 2)
-              children.push({
-                type: 'rect',
-                shape: { x: cx, y: top, width: w, height: h },
-                style: { fill: '#ef5350', opacity: 0.65 },
-              })
-            }
-          }
-          return { type: 'group', children }
-        },
+        renderItem: (params: unknown, api: unknown) =>
+          renderFootprintCell(params, api, ctx),
         z: 5,
       },
     ],
   }
 }
 
-export function FootprintChart({ candles, height = 600, bucketSize = 10 }: FootprintChartProps) {
-  const option = buildChartOption(candles, bucketSize)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function renderFootprintCell(params: any, api: any, ctx: CellRenderCtx): unknown {
+  const idx = params.dataIndex as number
+  const candle = ctx.candles[idx]
+  if (!candle || candle.levels.length === 0) {
+    return { type: 'group', children: [] }
+  }
+  const candleWidth = api.size([1, 0])[0] * 0.9
+  const halfW = candleWidth / 2
+  const children: unknown[] = []
+
+  for (const level of candle.levels) {
+    const price = parseFloat(level.price)
+    const buy = parseFloat(level.buy_vol)
+    const sell = parseFloat(level.sell_vol)
+
+    const [cx, y1] = api.coord([idx, price])
+    const [, y2] = api.coord([idx, price + ctx.bucketSize])
+    const top = Math.min(y1, y2)
+    const h = Math.max(Math.abs(y2 - y1), 1)
+
+    const { fill, opacity } = imbalanceColor(buy, sell)
+
+    children.push({
+      type: 'rect',
+      shape: { x: cx - halfW, y: top, width: candleWidth, height: h },
+      style: {
+        fill,
+        opacity,
+        stroke: 'rgba(255,255,255,0.06)',
+        lineWidth: 1,
+      },
+    })
+
+    if (candleWidth >= 22 && h >= 8) {
+      const fontSize = Math.min(10, Math.max(7, h - 2))
+      children.push({
+        type: 'text',
+        style: {
+          x: cx,
+          y: top + h / 2,
+          text: cellLabel(buy, sell, ctx.mode),
+          textAlign: 'center',
+          textVerticalAlign: 'middle',
+          fill: '#eee',
+          font: `${fontSize}px monospace`,
+        },
+      })
+    }
+  }
+
+  return { type: 'group', children }
+}
+
+export function FootprintChart({
+  candles,
+  height = 480,
+  bucketSize = 10,
+  mode = 'bidAsk',
+  groupId,
+}: FootprintChartProps) {
+  const option = buildChartOption(candles, { bucketSize, mode })
+  const onReady = useCallback(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (chart: any) => {
+      if (groupId) {
+        chart.group = groupId
+        echarts.connect(groupId)
+      }
+    },
+    [groupId],
+  )
   return (
     <ReactECharts
       option={option}
       style={{ height: `${height}px`, width: '100%' }}
       notMerge
       lazyUpdate
+      onChartReady={onReady}
     />
   )
 }

@@ -22,12 +22,20 @@ class SyntheticTradeGenerator:
         self,
         symbol: Symbol,
         seed: int = 42,
-        tick_interval_s: float = 0.1,
+        tick_interval_s: float = 0.02,
+        trades_per_tick: int = 5,
+        price_walk_stddev: float = 1.5,
+        quantity_min: float = 5.0,
+        quantity_max: float = 50.0,
         start_price: Decimal = Decimal("65000"),
     ) -> None:
         self.symbol = symbol
         self._seed = seed
         self._tick_interval_s = tick_interval_s
+        self._trades_per_tick = trades_per_tick
+        self._price_walk_stddev = price_walk_stddev
+        self._quantity_min = quantity_min
+        self._quantity_max = quantity_max
         self.start_price = start_price
 
     async def trade_stream(self, symbol: Symbol) -> AsyncIterator[TradeEvent]:
@@ -35,19 +43,24 @@ class SyntheticTradeGenerator:
         price = float(self.start_price)
         trade_id = 0
         while True:
-            price += rng.gauss(0, 5)
+            price += rng.gauss(0, self._price_walk_stddev)
             price = max(1.0, min(1_000_000.0, price))
-            quantity = rng.uniform(0.001, 2.0)
-            is_buyer_maker = rng.random() < 0.5
-            yield TradeEvent(
-                timestamp_ns=time.time_ns(),
-                symbol=symbol,
-                trade_id=trade_id,
-                price=Decimal(str(round(price, 2))),
-                quantity=Decimal(str(round(quantity, 8))),
-                is_buyer_maker=is_buyer_maker,
-            )
-            trade_id += 1
+            for _ in range(self._trades_per_tick):
+                # Tight jitter around the anchor price so trades cluster
+                # into a handful of bucketed levels per candle.
+                level_price = price + rng.gauss(0, self._price_walk_stddev)
+                level_price = max(1.0, min(1_000_000.0, level_price))
+                quantity = rng.uniform(self._quantity_min, self._quantity_max)
+                is_buyer_maker = rng.random() < 0.5
+                yield TradeEvent(
+                    timestamp_ns=time.time_ns(),
+                    symbol=symbol,
+                    trade_id=trade_id,
+                    price=Decimal(str(round(level_price, 2))),
+                    quantity=Decimal(str(round(quantity, 4))),
+                    is_buyer_maker=is_buyer_maker,
+                )
+                trade_id += 1
             if self._tick_interval_s > 0:
                 await asyncio.sleep(self._tick_interval_s)
             else:

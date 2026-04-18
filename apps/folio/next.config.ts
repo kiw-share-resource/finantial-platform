@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 const STRATEGY_API_URL = process.env.STRATEGY_API_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
+  transpilePackages: ["@folio/db"],
   async rewrites() {
     return [
       {
