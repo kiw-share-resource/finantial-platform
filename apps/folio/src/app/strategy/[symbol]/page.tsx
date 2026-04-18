@@ -28,6 +28,7 @@ export default function StrategySymbolPage() {
   const [candles, setCandles] = useState<FPCandle[]>([])
   const [conn, setConn] = useState<ConnState>('connecting')
   const [error, setError] = useState<string | null>(null)
+  const [zoom, setZoom] = useState<{ start: number; end: number } | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
 
   useEffect(() => {
@@ -59,19 +60,26 @@ export default function StrategySymbolPage() {
     }
   }, [symbol, interval])
 
-  // Compute range from the visible-window slice so the yAxis tracks what's
-  // on screen (default zoom is the last VISIBLE_CANDLES). Also snap to
-  // bucket boundaries so FootprintChart's value-yAxis and
-  // VolumeProfileChart's category-yAxis agree on the exact price range
-  // (otherwise rows drift by a fraction of a bucket).
+  // Compute range from the currently-visible candles. If the user hasn't
+  // interacted with the zoom, fall back to the most recent VISIBLE_CANDLES
+  // (the default view). Once they drag the slider, the zoom state drives
+  // which slice feeds the yAxis, so scrolling through time updates min/max.
   const priceRange = useMemo(() => {
-    const raw = computePriceRange(candles.slice(-VISIBLE_CANDLES))
+    let slice: FPCandle[]
+    if (zoom && candles.length > 0) {
+      const lo = Math.max(0, Math.floor((candles.length * zoom.start) / 100))
+      const hi = Math.min(candles.length, Math.ceil((candles.length * zoom.end) / 100))
+      slice = candles.slice(lo, hi)
+    } else {
+      slice = candles.slice(-VISIBLE_CANDLES)
+    }
+    const raw = computePriceRange(slice)
     const bucket = 10 // matches FootprintChart & VolumeProfileChart default
     return {
       priceMin: Math.floor(raw.priceMin / bucket) * bucket,
       priceMax: Math.ceil(raw.priceMax / bucket) * bucket,
     }
-  }, [candles])
+  }, [candles, zoom])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
@@ -187,6 +195,7 @@ export default function StrategySymbolPage() {
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
                   groupId={groupId}
+                  onZoomChange={setZoom}
                 />
               </div>
             </div>

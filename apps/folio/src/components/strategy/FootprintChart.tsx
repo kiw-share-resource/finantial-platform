@@ -16,6 +16,7 @@ export interface FootprintChartProps {
   priceMin?: number
   priceMax?: number
   groupId?: string
+  onZoomChange?: (zoom: { start: number; end: number }) => void
 }
 
 const GREEN = '#26a69a'
@@ -259,6 +260,7 @@ export function FootprintChart({
   priceMin,
   priceMax,
   groupId,
+  onZoomChange,
 }: FootprintChartProps) {
   // User's current zoom position. Captured from ECharts 'datazoom' events
   // so new candles don't snap the view back to the default.
@@ -296,10 +298,11 @@ export function FootprintChart({
         const end = params?.end ?? params?.batch?.[0]?.end
         if (typeof start === 'number' && typeof end === 'number') {
           zoomRef.current = { start, end }
+          onZoomChange?.({ start, end })
         }
       },
     }),
-    [],
+    [onZoomChange],
   )
 
   return (
