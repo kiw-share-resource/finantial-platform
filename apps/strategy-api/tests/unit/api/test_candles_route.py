@@ -89,3 +89,29 @@ async def test_get_candles_rejects_limit_above_500() -> None:
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/api/candles?symbol=BTCUSDT&interval=1m&limit=501")
     assert r.status_code == 400
+
+
+from fastapi.testclient import TestClient
+
+
+def test_ws_sends_snapshot_on_connect() -> None:
+    # TestClient triggers lifespan → real CandleManager is created.
+    # We seed _closed inside the context; background task won't fire within
+    # our millisecond test window (interval_s=60, forming_push=5).
+    with TestClient(app) as client:
+        app.state.candle_manager._closed.clear()
+        for c in _seed_candles(2):
+            app.state.candle_manager._closed.append(c)
+        with client.websocket_connect("/ws/candles/BTCUSDT?interval=1m") as ws:
+            msg = ws.receive_json()
+    assert msg["type"] == "snapshot"
+    assert isinstance(msg["candles"], list)
+    assert len(msg["candles"]) == 2
+    assert msg["candles"][0]["open"] == "65000"
+
+
+def test_ws_rejects_unsupported_interval() -> None:
+    with TestClient(app) as client:
+        with pytest.raises(Exception):
+            with client.websocket_connect("/ws/candles/BTCUSDT?interval=5m"):
+                pass

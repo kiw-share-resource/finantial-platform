@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect, status
 
 from strategy_api.api.routes.schemas import FPCandleOut
 
@@ -28,3 +28,20 @@ async def get_candles(
     manager = request.app.state.candle_manager
     candles = manager.get_closed_candles(limit)
     return [FPCandleOut.from_domain(c) for c in candles]
+
+
+@router.websocket("/ws/candles/{symbol}")
+async def ws_candles(websocket: WebSocket, symbol: str, interval: str = "1m") -> None:
+    if interval != "1m":
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="unsupported interval")
+        return
+    manager = websocket.app.state.candle_manager
+    await manager.connect(websocket)
+    try:
+        while True:
+            # Keep connection alive — ignore any client messages for now.
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await manager.disconnect(websocket)
