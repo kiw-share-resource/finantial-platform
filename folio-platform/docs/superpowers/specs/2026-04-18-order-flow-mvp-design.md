@@ -787,7 +787,245 @@ None blocking. The following are explicitly deferred to future specs:
 - Multi-exchange normalization details when `BybitAdapter` reveals asymmetries (spec #6)
 - ML pipeline integration
 
-## 18. Appendix — Command Cheat Sheet (target state)
+## 18. Strategy Primer — Core Concepts, Edge & Failure Modes
+
+> This section is a learning companion for every strategy referenced in the roadmap (§16). For each strategy: (a) what it is, (b) why it can make money, (c) how it loses money, (d) the key math. Keep it beside the code while building.
+
+### 18.1 Foundations — Market Microstructure
+
+Before any strategy, the shared vocabulary:
+
+- **Limit order** (maker): patient, posted at a price, waits to be filled → *adds* liquidity, pays no/negative fee on most exchanges.
+- **Market order** (taker): impatient, crosses the spread → *removes* liquidity, pays taker fee.
+- **Best bid / best ask / spread / depth / microprice:**
+  - `microprice = (bid_px * ask_qty + ask_px * bid_qty) / (bid_qty + ask_qty)` — size-weighted mid, a better short-horizon predictor than mid.
+- **Queue priority:** FIFO at each price level. Being early in queue = higher fill probability.
+- **Why order flow contains information:** informed traders reveal themselves through *aggression* (taking liquidity), *size*, and *placement patterns*. Order flow is the closest thing to "who is trading, and how urgently."
+
+**Two axes every strategy sits on:**
+
+| Axis | Pole A | Pole B |
+|---|---|---|
+| Direction | Momentum (pressure continues) | Mean reversion (pressure exhausts) |
+| Liquidity | Taker (pay spread, fast) | Maker (earn spread, wait) |
+
+Every strategy in the roadmap is a point on this 2x2.
+
+---
+
+### 18.2 Order Flow Imbalance (OFI) — Spec #2
+
+**Core idea:** the *change* in best-bid and best-ask depth is the purest directional pressure signal at the top of book. It is cleaner than trades alone because it also captures posted/pulled liquidity.
+
+**Formula (Cont, Kukanov & Stoikov, 2014):**
+
+```
+OFI_t = e_t^b  −  e_t^a
+
+                { +q_t^b                  if P_t^b  >  P_{t-1}^b     (bid improved)
+e_t^b  =        {  q_t^b − q_{t-1}^b      if P_t^b  =  P_{t-1}^b     (same level refilled/pulled)
+                { −q_{t-1}^b              if P_t^b  <  P_{t-1}^b     (bid moved down / pulled)
+
+e_t^a  =  symmetric on the ask side, but with sign reversed.
+```
+
+Interpretation: positive OFI = net liquidity appearing on the bid or disappearing from the ask = upward pressure.
+
+**How it makes money:**
+- Positive OFI → microprice drifts up → mid-price follows on a 50–500 ms horizon.
+- Enter in direction of `sign(OFI)` when `|OFI|` exceeds a threshold calibrated per symbol.
+- Edge sources: slower participants haven't re-quoted yet; aggressive flow predicts short-term continuation.
+
+**How it loses money:**
+- In quiet regimes OFI is pure noise → chasing it death-by-a-thousand-fees.
+- **Spoofing:** large bids posted and pulled without intent to fill → OFI becomes a lie.
+- Execution slippage in thin books eats the entire edge.
+- Decay: edge lives on 50–500 ms; any extra latency kills it.
+
+**Math to learn:** OLS regression of `mid_return(t, t+Δ)` on `OFI_t`. R² will be tiny (0.01–0.05) but t-stats are huge over millions of events. Sign of the coefficient is the only thing that matters for the basic strategy.
+
+---
+
+### 18.3 Cumulative Volume Delta (CVD) — Spec #2
+
+**Core idea:** aggregate aggressive-buy volume minus aggressive-sell volume. Tells you "who was in a hurry."
+
+**Formula:**
+```
+Δ_t      = Σ  qty_i * sign_i           where sign_i = +1 if buyer-initiated, −1 if seller-initiated
+                                       (on Binance: sign_i = −1 iff is_buyer_maker == True)
+CVD_t    = Σ_{s≤t}  Δ_s
+```
+
+**How it makes money:**
+- **Divergence:** price makes a new high but CVD doesn't → sellers absorbing → fade the rally.
+- **Confirmation:** breakout + CVD accelerating → momentum continuation.
+- **Absorption reads:** huge CVD with no price move → strong passive counterparty. Trading against the passive side usually gets rejected.
+
+**How it loses money:**
+- CVD alone lags. Used as the sole signal, it whipsaws.
+- Off-exchange flow (CME, dark pools, OTC) is invisible — perp CVD can diverge from true aggregate flow.
+- Liquidations print as enormous CVD spikes that are *mechanical*, not informed — mistaking them for conviction is expensive.
+
+---
+
+### 18.4 Volume Delta & Footprint — Spec #2
+
+**Footprint (a.k.a. numbers bars):** for each price level inside each bar (say 1-minute), record `(buy_volume, sell_volume)`.
+
+**How it makes money:**
+- **Stacked imbalance:** 3+ consecutive prices where one side ≥ 3× the other = strong one-sided conviction.
+- **Unfinished auction:** the extreme of a bar traded two-sided → likely revisited. One-sided at the extreme → finished / trend.
+- **Point of Control (PoC):** the price with max volume in the session → acts as magnet / S-R.
+
+**How it loses money:**
+- Low-volume sessions: bars look decisive but sample is too small.
+- Single-venue view misses the real auction (spot + perp + CME together).
+- **Iceberg orders** hide true size → footprint systematically underestimates real absorption → you think there's absorption when there is, or isn't, far more than you see.
+
+---
+
+### 18.5 Order Flow v1 (First Live Strategy) — Spec #4
+
+**Composition:** OFI + CVD slope + book-pressure + liquidation filter.
+
+**Signal (schematic):**
+```
+long  = (OFI          >  θ_OFI)
+    AND (CVD_slope    >  0 over lookback L)
+    AND (book_pressure >  θ_BP)             # book_pressure = bid_depth_N / ask_depth_N
+    AND (no long-liq cluster in last τ sec)
+
+short = mirror
+```
+
+**Risk rules (starter):**
+- 1 position at a time.
+- Stop = max(2 × spread, 0.15% of price).
+- Take-profit = 2 × stop (1 : 2 R).
+- Daily loss halt: 3 stops → trading off for the day.
+
+**How it makes money:** when all confirmations align, you're piggybacking on informed, aggressive flow while filtering out mechanical liquidation spikes.
+
+**How it loses money:**
+- **Threshold overfitting** — θ values tuned on backtest, useless live.
+- **Regime change** — works in trending-vol regime, bleeds in chop.
+- **Latency creep** — median fill latency > 100 ms → edge gone before you fill.
+- **Fees + funding** — perp funding every 8 h can flip a small edge negative.
+
+---
+
+### 18.6 Backtest Engine Hazards — Spec #3
+
+The backtest itself is a strategy input, not a neutral judge. Things that make it lie:
+
+| Hazard | What it does | Mitigation |
+|---|---|---|
+| Look-ahead bias | Feature uses data not available at decision time | Timestamp everything in ns; never join on aligned bars |
+| Survivorship bias | Dead symbols missing | Record every symbol from day 1; archive delistings |
+| Data snooping | 100 variants tried, one "works" by chance | Walk-forward + purged K-fold + Bonferroni on p-values |
+| Ignored costs | Fees, slippage, borrow, funding absent | Model explicitly; use conservative slippage curves |
+| Capacity illusion | Works at $10k, breaks at $1M because your flow is the imbalance | Impact model: `slippage = k · (size / ADV)^α` |
+
+**Key reference:** López de Prado's *Advances in Financial Machine Learning* — particularly the "Backtesting is not a research tool" chapter.
+
+---
+
+### 18.7 Paper Trading — Spec #5
+
+Paper trading closes the sim-to-live gap. It makes money / loses money the *same way* the live strategy will, minus:
+
+- **Fill realism** — optimistic fills (at mid) lie. Use book-aware fills: cross spread for taker, get filled only when a trade prints through your level for maker.
+- **Queue position** — being at the front vs back of queue at the same price is a huge fill-rate difference; the naïve sim can't know. Conservative assumption: you are always at the back.
+- **Latency** — inject realistic latency noise, not zero.
+
+**Universal PnL accounting:** `PnL = Σ (fill_px − entry_px) · size − fees − funding`. Equity curve, drawdown distribution, time-under-water are all downstream.
+
+---
+
+### 18.8 Liquidation-Based Strategy — Spec #10+
+
+**Core idea:** forced liquidations are non-discretionary flow. They push price past equilibrium mechanically, not because of new information. Fade them.
+
+**Mechanics:**
+- A long is liquidated → exchange market-sells the collateral → price drops.
+- That drop can trip *more* liquidation prices below → cascade.
+- Cascade exhausts when clustered liq prices run out → mean reversion.
+
+**How it makes money:**
+- Wait for a *cluster* (e.g. > $X notional of long-liqs in < Y seconds).
+- Enter counter-trend as the cascade intensifies; scale in.
+- Exit on first multi-second pause in liquidation prints.
+
+**How it loses money:**
+- Catching a falling knife — cascade extends further than historical distribution.
+- Position sizing failure → you become the next liquidation.
+- Slow fill → you are providing liquidity into a sustained directional move, not a blow-off.
+
+**This is why we record `forceOrder` from day 1 of MVP** — it's the raw input for this strategy, and you cannot retro-fetch historical liquidations on Binance.
+
+---
+
+### 18.9 Momentum vs Mean Reversion — Spec #10+
+
+These are not opposites. They are **the same return distribution viewed at different horizons.**
+
+| Horizon | Typical behavior |
+|---|---|
+| microseconds – seconds | Momentum (order-flow continuation) |
+| minutes | Mixed, regime-dependent |
+| hours | Mean reversion (overshoot correction) |
+| days – weeks | Momentum (trend-following factor) |
+| months | Mean reversion (value / carry) |
+
+You pick the horizon that matches your signal's half-life. The edge dies at both ends: too short → latency-bound; too long → overwhelmed by unrelated noise.
+
+---
+
+### 18.10 Universal Failure Modes (applies to *every* strategy)
+
+1. **Overfitting** — backtest shines, live is noise. *Keep degrees of freedom tiny; walk forward.*
+2. **Regime change** — edge has a half-life. *Monitor live Sharpe on a rolling window; kill switch on decay.*
+3. **Capacity decay** — your own flow becomes the imbalance. *Model impact; cap size.*
+4. **Infrastructure tax** — latency, outages, bad fills eat a huge chunk of theoretical edge.
+5. **Behavioral** — override the system during drawdown → turn a statistical edge into a discretionary loss. *Never manual-override a systematic strategy mid-trade.*
+6. **Fat tails** — drawdowns are worse than Gaussian implies. *Size for CVaR, not variance.*
+
+---
+
+### 18.11 Math & Stats You Actually Need
+
+| Area | Why | Priority |
+|---|---|---|
+| Conditional expectation, Bayes | Every signal is `E[return | features]` | Must |
+| OLS + robust SEs (HC, Newey-West) | Feature-return relationships | Must |
+| Stationarity (ADF), autocorrelation | Know what you can regress on | Must |
+| Bootstrap / permutation tests | Honest significance on overlapping samples | Must |
+| Kelly fraction, CVaR | Sizing & drawdown control | Must |
+| Cointegration | Pairs / stat-arb | Later |
+| Purged K-fold CV (López de Prado) | Avoid label leakage in ML | Spec #4+ |
+| Kyle's lambda, Almgren-Chriss | Market impact / execution | Spec #5+ |
+| Hidden Markov regimes | Regime detection for kill switches | Spec #8+ |
+
+**Books (depth-first, matches your learning profile):**
+- Bouchaud, Bonart, Donier, Gould — *Trades, Quotes and Prices* (microstructure bible)
+- López de Prado — *Advances in Financial Machine Learning* (ML pitfalls, purged CV, meta-labeling)
+- Lehalle & Laruelle — *Market Microstructure in Practice* (execution)
+- Narang — *Inside the Black Box* (systematic strategy overview, beginner-friendly)
+
+---
+
+### 18.12 Rules of Thumb Before Going Live
+
+1. **Paper for at least 10× the longest typical trade horizon.** If trades last minutes, paper at least hours of active flow; if they last hours, paper for weeks.
+2. **Live Sharpe < 0.5 × backtest Sharpe is normal.** If yours is better, you have a bug.
+3. **The first month live, your PnL is noise.** Don't celebrate, don't panic, don't re-tune.
+4. **Log everything.** Every signal, every decision input, every fill, every reject. A missing log during a weird event is the most expensive thing in quant.
+5. **Kill switches are features, not afterthoughts.** Daily-loss, per-symbol-loss, max-position, staleness-of-data, latency-above-X.
+
+---
+
+## 19. Appendix — Command Cheat Sheet (target state)
 
 ```bash
 # First-time setup
