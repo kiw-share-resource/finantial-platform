@@ -27,7 +27,9 @@ from strategy_api.adapters.binance_trade_adapter import BinanceTradeAdapter
 from strategy_api.adapters.synthetic_trade_generator import SyntheticTradeGenerator
 from strategy_api.api.bucket_sizes import (
     DEFAULT_BUCKET_SIZE,
+    DEFAULT_TARGET_ROWS,
     DEFAULT_TICK_MULTIPLIER,
+    compute_bucket_from_klines,
     resolve_bucket_sizes,
 )
 from strategy_api.api.deps import CandleManager
@@ -66,27 +68,56 @@ def build_adapter(
 async def _resolve_bucket_sizes(
     env: Mapping[str, str], symbols: list[str],
 ) -> dict[str, Decimal]:
-    """Fetch Binance exchangeInfo once and derive per-symbol bucket sizes.
+    """Derive per-symbol bucket sizes.
 
-    Synthetic exchange / fetch failures fall back to DEFAULT_BUCKET_SIZE for all.
-    Multiplier is configurable via BUCKET_TICK_MULTIPLIER (default 100).
+    Preferred strategy: fetch the last N 1-minute klines per symbol,
+    compute avg(high-low) / BUCKET_TARGET_ROWS, and round to tickSize.
+    Falls back to `tickSize × BUCKET_TICK_MULTIPLIER` when klines are
+    missing, and to DEFAULT_BUCKET_SIZE on synthetic / total failure.
     """
     multiplier = int(env.get("BUCKET_TICK_MULTIPLIER", str(DEFAULT_TICK_MULTIPLIER)))
+    target_rows = int(env.get("BUCKET_TARGET_ROWS", str(DEFAULT_TARGET_ROWS)))
+    kline_lookback = int(env.get("BUCKET_KLINE_LOOKBACK", "30"))
     if env.get("EXCHANGE", "binance").lower() != "binance":
         return {sym: DEFAULT_BUCKET_SIZE for sym in symbols}
     rest_url = env.get("BINANCE_REST_URL", "https://fapi.binance.com")
     client = BinanceRestClient(base_url=rest_url)
     try:
-        info = await client.get_exchange_info()
-    except Exception:  # noqa: BLE001
-        logger.warning(
-            "exchangeInfo fetch failed; using default bucket for all symbols",
-            exc_info=True,
-        )
-        info = {}
+        try:
+            info = await client.get_exchange_info()
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "exchangeInfo fetch failed; using default bucket for all symbols",
+                exc_info=True,
+            )
+            return {sym: DEFAULT_BUCKET_SIZE for sym in symbols}
+        fallback = resolve_bucket_sizes(symbols, info, multiplier=multiplier)
+        out: dict[str, Decimal] = {}
+        for sym in symbols:
+            tick_raw = info.get(sym)
+            tick: Decimal | None = None
+            if tick_raw is not None:
+                try:
+                    tick = Decimal(tick_raw)
+                except Exception:  # noqa: BLE001
+                    tick = None
+            if tick is None or tick <= 0:
+                out[sym] = fallback[sym]
+                continue
+            try:
+                klines = await client.get_klines(sym, interval="1m", limit=kline_lookback)
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "klines fetch failed for %s; using tick × multiplier fallback",
+                    sym, exc_info=True,
+                )
+                out[sym] = fallback[sym]
+                continue
+            computed = compute_bucket_from_klines(klines, tick, target_rows=target_rows)
+            out[sym] = computed if computed is not None else fallback[sym]
+        return out
     finally:
         await client.aclose()
-    return resolve_bucket_sizes(symbols, info, multiplier=multiplier)
 
 
 async def _init_symbol(

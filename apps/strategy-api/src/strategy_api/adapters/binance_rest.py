@@ -67,6 +67,22 @@ class BinanceRestClient:
         # Unreachable: loop either returns or raises.
         raise RuntimeError("unreachable")
 
+    async def get_klines(
+        self, symbol: str, interval: str = "1m", limit: int = 30,
+    ) -> list[list[Any]]:
+        """Fetch the last `limit` klines for `symbol` at `interval`.
+
+        Returns Binance's raw row format: `[open_ms, open, high, low, close,
+        volume, close_ms, ...]`. Caller parses the fields it needs.
+        """
+        resp = await self._client.get(
+            "/fapi/v1/klines",
+            params={"symbol": symbol, "interval": interval, "limit": limit},
+        )
+        resp.raise_for_status()
+        data: list[list[Any]] = resp.json()
+        return data
+
     async def get_exchange_info(self) -> dict[str, str]:
         """Fetch /fapi/v1/exchangeInfo and return {symbol: tickSize}.
 
