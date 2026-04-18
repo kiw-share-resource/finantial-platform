@@ -4,18 +4,23 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { FootprintChart, type FootprintMode } from '@/components/strategy/FootprintChart'
-import { VolumeBarsChart } from '@/components/strategy/VolumeBarsChart'
+import { VolumeProfileChart } from '@/components/strategy/VolumeProfileChart'
+import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
+import { computePriceRange } from '@/components/strategy/priceRange'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
 
 type Interval = '1m' | '5m' | '15m'
 type ConnState = 'connecting' | 'open' | 'closed'
 
 const WINDOW_SIZE = 500
+const PROFILE_WIDTH = 80
+const FOOTPRINT_HEIGHT = 480
 
 export default function StrategySymbolPage() {
   const { symbol: rawSymbol } = useParams<{ symbol: string }>()
   const symbol = (rawSymbol ?? 'BTCUSDT').toUpperCase()
+  const groupId = `strategy-${symbol}`
 
   const [interval, setInterval_] = useState<Interval>('1m')
   const [mode, setMode] = useState<FootprintMode>('bidAsk')
@@ -36,31 +41,15 @@ export default function StrategySymbolPage() {
     const ws = new WebSocket(url)
     wsRef.current = ws
 
-    ws.onopen = () => {
-      if (cancelled) return
-      setConn('open')
-    }
-
+    ws.onopen = () => { if (!cancelled) setConn('open') }
     ws.onmessage = (ev) => {
       if (cancelled) return
       let msg: WSMessage
-      try {
-        msg = JSON.parse(ev.data)
-      } catch {
-        return
-      }
+      try { msg = JSON.parse(ev.data) } catch { return }
       setCandles((prev) => applyMessage(prev, msg))
     }
-
-    ws.onerror = () => {
-      if (cancelled) return
-      setError('websocket error')
-    }
-
-    ws.onclose = () => {
-      if (cancelled) return
-      setConn('closed')
-    }
+    ws.onerror = () => { if (!cancelled) setError('websocket error') }
+    ws.onclose = () => { if (!cancelled) setConn('closed') }
 
     return () => {
       cancelled = true
@@ -68,6 +57,8 @@ export default function StrategySymbolPage() {
       wsRef.current = null
     }
   }, [symbol, interval])
+
+  const priceRange = useMemo(() => computePriceRange(candles), [candles])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
@@ -77,25 +68,15 @@ export default function StrategySymbolPage() {
 
   return (
     <section style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
-      <Link
-        href="/strategy"
-        style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}
-      >
+      <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
         ← strategy
       </Link>
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          margin: '12px 0 16px',
-        }}
-      >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '12px 0 16px' }}>
         <div>
           <h1 style={{ fontSize: 24, margin: 0 }}>{symbol}</h1>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            footprint · {candles.length} candles · {headerStatus}
+            order flow · {candles.length} candles · {headerStatus}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -165,9 +146,33 @@ export default function StrategySymbolPage() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <FootprintChart candles={candles} height={480} mode={mode} groupId={`strategy-${symbol}`} />
-          <VolumeBarsChart candles={candles} height={120} groupId={`strategy-${symbol}`} />
-          <CumulativeDeltaChart candles={candles} height={140} groupId={`strategy-${symbol}`} />
+          <div style={{ display: 'flex', gap: 0 }}>
+            <div style={{ flexShrink: 0, width: PROFILE_WIDTH }}>
+              <VolumeProfileChart
+                candles={candles}
+                priceMin={priceRange.priceMin}
+                priceMax={priceRange.priceMax}
+                width={PROFILE_WIDTH}
+                height={FOOTPRINT_HEIGHT}
+              />
+            </div>
+            <div style={{ flexGrow: 1, minWidth: 0 }}>
+              <FootprintChart
+                candles={candles}
+                mode={mode}
+                height={FOOTPRINT_HEIGHT}
+                priceMin={priceRange.priceMin}
+                priceMax={priceRange.priceMax}
+                groupId={groupId}
+              />
+            </div>
+          </div>
+          <div style={{ marginLeft: PROFILE_WIDTH }}>
+            <DeltaRow candles={candles} groupId={groupId} />
+          </div>
+          <div style={{ marginLeft: PROFILE_WIDTH }}>
+            <CumulativeDeltaChart candles={candles} groupId={groupId} />
+          </div>
         </div>
       )}
     </section>
