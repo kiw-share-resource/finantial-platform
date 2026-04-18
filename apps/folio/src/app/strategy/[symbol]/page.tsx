@@ -59,12 +59,13 @@ export default function StrategySymbolPage() {
     }
   }, [symbol, interval])
 
-  // yAxis range covers ALL buffered candles, so scrolling the slider to
-  // any historical window still has a sensible price envelope. Previously
-  // we tried to dynamically refit based on zoom events, but fast-firing
-  // datazoom → setState caused render-storm crashes inside ECharts.
+  // yAxis range is computed from the last VISIBLE_CANDLES slice only.
+  // Full-buffer range made the per-bucket pixel height too small for
+  // text labels to render; a tight slice keeps cells tall enough to
+  // show bid×ask numbers. This depends only on candles (no zoom state),
+  // so no render-storm risk.
   const priceRange = useMemo(() => {
-    const raw = computePriceRange(candles)
+    const raw = computePriceRange(candles.slice(-VISIBLE_CANDLES))
     const bucket = 10 // matches FootprintChart & VolumeProfileChart default
     return {
       priceMin: Math.floor(raw.priceMin / bucket) * bucket,

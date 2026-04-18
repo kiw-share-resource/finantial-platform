@@ -198,8 +198,8 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
       z: 2,
     })
 
-    if (cellWidth >= 16 && h >= 7) {
-      const fontSize = Math.min(10, Math.max(6, h - 2))
+    if (cellWidth >= 14 && h >= 5) {
+      const fontSize = Math.min(10, Math.max(6, h - 1))
       const textY = top + h / 2
       if (ctx.mode === 'volume') {
         children.push({
