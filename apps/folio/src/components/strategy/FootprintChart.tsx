@@ -91,23 +91,13 @@ export function buildChartOption(
 
   return {
     animation: false,
-    // trigger:'item' is safer than 'axis' with custom series under rapid
-    // notMerge updates — 'axis' uses axisPointer.getRawIndex which can
-    // hit an undefined series during the tear-down/rebuild cycle.
-    tooltip: {
-      trigger: 'item',
-      formatter: (params: unknown) => {
-        const p = params as { dataIndex?: number }
-        const idx = p?.dataIndex
-        if (idx == null) return ''
-        const c = candles[idx]
-        if (!c) return ''
-        return [
-          `<b>${c.open_time}</b>`,
-          `Vol ${c.total_volume}   Δ ${parseFloat(c.delta).toFixed(2)}`,
-        ].join('<br/>')
-      },
-    },
+    // Tooltip disabled: the custom series renderItem draws bid×ask labels
+    // inside each cell already, so hover tooltip is redundant. More
+    // importantly, ECharts' mousemove handler calls getDataParams on the
+    // custom series, which hits getRawIndex on the series' DataStore —
+    // under notMerge:true rapid rebuilds, that DataStore can be
+    // transiently undefined and crash the runtime.
+    tooltip: { show: false },
     grid: { left: 60, right: 60, top: 20, bottom: 50 },
     xAxis: {
       type: 'category',
@@ -130,6 +120,9 @@ export function buildChartOption(
       {
         name: 'Footprint',
         type: 'custom',
+        // silent:true so mousemove over cells doesn't route into
+        // getDataParams → getRawIndex (the known crash path).
+        silent: true,
         data: candles.map((_, i) => i),
         renderItem: (params: unknown, api: unknown) =>
           renderFootprintCell(params, api, ctx),
