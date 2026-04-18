@@ -71,12 +71,11 @@ export function buildVolumeProfileOption(
       show: false,
     },
     yAxis: {
-      // inverse: true puts categories[0] (lowest price) at the bottom,
-      // matching FootprintChart's value yAxis which also has lowest at
-      // bottom. Without this, the profile is flipped upside-down.
+      // ECharts yAxis category default: index 0 at bottom, index n-1 at
+      // top — matches a value axis (low at bottom, high at top) because
+      // categories are in ascending price order.
       type: 'category',
       data: categories,
-      inverse: true,
       show: false,
       boundaryGap: false,
     },
