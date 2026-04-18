@@ -26,6 +26,9 @@ const NEUTRAL = '#555555'
 const HVN_STROKE = '#000'
 const BODY_STROKE = '#3a3a3a'
 const STACKED_IMBALANCE_RATIO = 3
+// Cells whose total flow is below this USD value don't render their
+// numeric labels — keeps low-liquidity symbols (BNB, alts) readable.
+const MIN_CELL_USD_LABEL = 100
 
 interface CellCtx {
   candles: FPCandle[]
@@ -205,13 +208,17 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
       z: 2,
     })
 
-    if (cellWidth >= 14 && h >= 5) {
+    // Show USD so BTC's 1.3 and BNB's 0.03 become comparable — "$98K"
+    // and "$19" respectively — without forcing everything to be BTC.
+    const askUsd = ask * price
+    const bidUsd = bid * price
+    if (
+      cellWidth >= 14 &&
+      h >= 5 &&
+      askUsd + bidUsd >= MIN_CELL_USD_LABEL
+    ) {
       const fontSize = Math.min(10, Math.max(6, h - 1))
       const textY = top + h / 2
-      // Show USD so BTC's 1.3 and BNB's 0.03 become comparable — "$98K"
-      // and "$19" respectively — without forcing everything to be BTC.
-      const askUsd = ask * price
-      const bidUsd = bid * price
       if (ctx.mode === 'volume') {
         children.push({
           type: 'text',
