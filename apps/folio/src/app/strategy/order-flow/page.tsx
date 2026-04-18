@@ -361,6 +361,7 @@ export default function OrderFlowGuidePage() {
     <section style={{ maxWidth: 1180, margin: '0 auto', padding: '16px 24px 64px', color: 'var(--text)' }}>
       {/* Breadcrumb */}
       <nav
+        aria-label="Breadcrumb"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -368,12 +369,13 @@ export default function OrderFlowGuidePage() {
           padding: '8px 0',
         }}
       >
-        <Link href="/strategy" style={{ ...TYPE.small, textDecoration: 'none' }}>
+        <Link href="/strategy" className="ofx-link" style={TYPE.small}>
           ← strategy
         </Link>
         <Link
           href="/strategy/BTCUSDT"
-          style={{ ...TYPE.small, color: 'var(--positive)', textDecoration: 'none' }}
+          className="ofx-link"
+          style={{ ...TYPE.small, color: 'var(--positive)' }}
         >
           Open live chart →
         </Link>
@@ -472,13 +474,12 @@ export default function OrderFlowGuidePage() {
             <span style={TYPE.small}>Got it? Try it on the live chart.</span>
             <Link
               href="/strategy/BTCUSDT"
+              className="ofx-btn ofx-btn--primary"
               style={{
                 padding: '8px 16px',
-                border: '1px solid var(--positive)',
                 borderRadius: 4,
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: 500,
-                color: 'var(--positive)',
                 textDecoration: 'none',
               }}
             >
@@ -535,14 +536,14 @@ function TocGroup({ title, items }: { title: string; items: { id: string; label:
           <li key={it.id}>
             <a
               href={`#${it.id}`}
+              className="ofx-toc-link"
               style={{
                 fontSize: 12.5,
                 color: 'var(--text-subtle)',
                 textDecoration: 'none',
                 display: 'block',
-                padding: '2px 0',
+                padding: '2px 0 2px 10px',
                 borderLeft: '2px solid transparent',
-                paddingLeft: 10,
                 marginLeft: -12,
                 lineHeight: 1.4,
               }}
@@ -586,6 +587,7 @@ function IndicatorCard({ ind }: { ind: Indicator }) {
   return (
     <article
       id={ind.id}
+      className="ofx-card"
       style={{
         background: 'var(--card)',
         border: '1px solid var(--border)',
@@ -625,6 +627,7 @@ function StrategyCard({ s }: { s: Strategy }) {
   return (
     <article
       id={s.id}
+      className="ofx-card"
       style={{
         background: 'var(--card)',
         border: '1px solid var(--border)',
