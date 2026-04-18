@@ -80,10 +80,13 @@ export function buildVolumeProfileOption(
       data: categories,
       // Show axis labels — repurposed to display the total volume per
       // row (instead of the raw price). Labels anchor to the left edge
-      // of the plot regardless of bar length, which gives the flush-left
-      // column-style layout.
+      // of the plot regardless of bar length, with a visible axis line
+      // acting as the divider between the totals column and the bars.
       show: true,
-      axisLine: { show: false },
+      axisLine: {
+        show: true,
+        lineStyle: { color: '#3a3a3a', width: 1 },
+      },
       axisTick: { show: false },
       boundaryGap: false,
       axisLabel: {
@@ -97,6 +100,9 @@ export function buildVolumeProfileOption(
         color: '#bbb',
         fontFamily: 'monospace',
         align: 'left',
+        // push labels away from the axis line so they sit flush to the
+        // left edge of the chart rather than snug against the divider.
+        margin: 26,
       },
     },
     series: [
