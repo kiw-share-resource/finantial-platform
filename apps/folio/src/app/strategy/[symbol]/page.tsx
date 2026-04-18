@@ -207,7 +207,11 @@ export default function StrategySymbolPage() {
           Loading…
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        // key forces a full remount of the chart tree whenever the interval
+        // changes — switching 1m→5m swaps out every candle's shape, and
+        // remounting avoids ECharts trying to diff-merge incompatible data
+        // (which was triggering Cannot-read-getRawIndex crashes).
+        <div key={interval} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {/* Footprint + volume profile + delta row, all inside one box so
               the delta under each candle stick reads as part of the same
               chart, not a separate widget. */}

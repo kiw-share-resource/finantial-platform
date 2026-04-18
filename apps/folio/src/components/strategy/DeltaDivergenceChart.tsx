@@ -70,10 +70,7 @@ export function buildDeltaDivergenceOption(
 
   return {
     animation: false,
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' },
-    },
+    tooltip: { trigger: 'item' },
     legend: {
       data: ['Price', 'CumΔ'],
       top: 2,

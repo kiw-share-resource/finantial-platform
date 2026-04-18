@@ -91,12 +91,14 @@ export function buildChartOption(
 
   return {
     animation: false,
+    // trigger:'item' is safer than 'axis' with custom series under rapid
+    // notMerge updates — 'axis' uses axisPointer.getRawIndex which can
+    // hit an undefined series during the tear-down/rebuild cycle.
     tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' },
+      trigger: 'item',
       formatter: (params: unknown) => {
-        const arr = params as Array<{ dataIndex: number }>
-        const idx = arr[0]?.dataIndex
+        const p = params as { dataIndex?: number }
+        const idx = p?.dataIndex
         if (idx == null) return ''
         const c = candles[idx]
         if (!c) return ''

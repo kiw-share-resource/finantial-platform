@@ -63,11 +63,10 @@ export function buildCumulativeDeltaOption(
   return {
     animation: false,
     tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'cross' },
+      trigger: 'item',
       formatter: (params: unknown) => {
-        const arr = params as Array<{ dataIndex: number }>
-        const idx = arr[0]?.dataIndex
+        const p = params as { dataIndex?: number }
+        const idx = p?.dataIndex
         if (idx == null) return ''
         const c = candles[idx]
         if (!c) return ''
