@@ -78,8 +78,26 @@ export function buildVolumeProfileOption(
       // categories are in ascending price order.
       type: 'category',
       data: categories,
-      show: false,
+      // Show axis labels — repurposed to display the total volume per
+      // row (instead of the raw price). Labels anchor to the left edge
+      // of the plot regardless of bar length, which gives the flush-left
+      // column-style layout.
+      show: true,
+      axisLine: { show: false },
+      axisTick: { show: false },
       boundaryGap: false,
+      axisLabel: {
+        show: true,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        formatter: (_value: string, index: number) => {
+          const total = (askData[index] ?? 0) + (bidData[index] ?? 0)
+          return total > 0 ? Math.round(total).toString() : ''
+        },
+        fontSize: 9,
+        color: '#bbb',
+        fontFamily: 'monospace',
+        align: 'left',
+      },
     },
     series: [
       {
@@ -97,23 +115,8 @@ export function buildVolumeProfileOption(
         data: bidData,
         itemStyle: { color: RED, opacity: 0.85 },
         barCategoryGap: 0,
-        // Label on the top-of-stack series shows the combined total
-        // (ask + bid). 'left' places it OUTSIDE the bar at the value-end
-        // — with inverse xAxis, that's the far-left pixel edge of the
-        // column, clear of the coloured bars.
-        label: {
-          show: true,
-          position: 'left',
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          formatter: (p: any) => {
-            const i = p.dataIndex as number
-            const total = (askData[i] ?? 0) + (bidData[i] ?? 0)
-            return total > 0 ? Math.round(total).toString() : ''
-          },
-          fontSize: 9,
-          fontFamily: 'monospace',
-          color: '#bbb',
-        },
+        // Totals are displayed via the yAxis axisLabel so they stay
+        // flush-left regardless of bar length.
       },
     ],
   }
