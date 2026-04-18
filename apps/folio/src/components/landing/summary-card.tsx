@@ -43,7 +43,14 @@ export function SummaryCard({ href, title, subtitle, version, stats, status, foo
     >
       <article style={{ display: "contents" }}>
         <header>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+              gap: 10,
+            }}
+          >
             <h2 className="landing-card-title">{title}</h2>
             {version && (
               <span className="landing-card-version" aria-label={`version ${version}`}>
