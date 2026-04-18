@@ -41,6 +41,7 @@ export function buildVolumeProfileOption(
   const categories: string[] = []
   const askData: number[] = []
   const bidData: number[] = []
+  const usdByIndex: number[] = []
   if (candles.length > 0 || (priceMin !== undefined && priceMax !== undefined)) {
     let stepLo: number
     let stepHi: number
@@ -55,9 +56,19 @@ export function buildVolumeProfileOption(
       const price = s * bucketSize
       categories.push(price.toFixed(decimals))
       const entry = byStep.get(s)
-      askData.push(entry?.ask ?? 0)
-      bidData.push(entry?.bid ?? 0)
+      const ask = entry?.ask ?? 0
+      const bid = entry?.bid ?? 0
+      askData.push(ask)
+      bidData.push(bid)
+      usdByIndex.push((ask + bid) * price)
     }
+  }
+
+  function formatUsd(n: number): string {
+    if (!Number.isFinite(n) || n <= 0) return ''
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M'
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K'
+    return Math.round(n).toString()
   }
 
   return {
@@ -92,8 +103,7 @@ export function buildVolumeProfileOption(
         show: true,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (_value: string, index: number) => {
-          const total = (askData[index] ?? 0) + (bidData[index] ?? 0)
-          return total > 0 ? Math.round(total).toString() : ''
+          return formatUsd(usdByIndex[index] ?? 0)
         },
         fontSize: 9,
         color: '#bbb',
