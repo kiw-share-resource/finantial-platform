@@ -11,22 +11,27 @@
 
 The financial-platform currently contains `folio-platform/`, a Next.js 16 portfolio tracker (accounts, holdings, transactions, price history). There is no strategy, signal generation, backtesting, or market-microstructure capability.
 
-The user wants to add a quantitative strategy subsystem, beginning with an order-flow strategy and expanding to more strategies over time. Adding this inside the existing Next.js app is rejected because:
+The user wants to add a quantitative strategy subsystem, beginning with an order-flow strategy and expanding to more strategies over time.
 
-1. Strategy workloads (ingestion workers, book replay, backtests) are fundamentally different from a portfolio UI
-2. The ecosystem for quant/ML work is Python (polars, numpy, numba, scikit-learn) — forcing TypeScript here will fight the tooling
-3. Independent scaling and deployment is needed
-4. The user explicitly expects this subsystem to grow large
+**What we split, and why:**
+
+1. **Python backend split — yes.** Strategy compute (recorder, book replay, feature calculators, backtests) lives in Python. Reasons: the quant/ML ecosystem (polars, numpy, numba, scikit-learn) is Python; these are long-lived processes with a different deployment/restart profile than a stateless Next.js app; TypeScript would fight the tooling for hot-path numerical code.
+
+2. **UI split — no.** Originally this spec proposed a second Next.js app (`strategy-ui`) on its own port. That was over-engineering for a solo operator. Instead, one Next.js app (`apps/folio/`) owns **both** user experiences — portfolio and strategy — under symmetric route groups (`/folio/*` and `/strategy/*`). The user experiences two distinct "apps" via a landing-page chooser + nav switcher, but the codebase is a single deployable with enforced internal boundaries ("modular monolith").
+
+3. **Growth path preserved.** If the strategy UI ever needs to split out (mobile app, external consumers, different release cadence), the per-section folders (`src/domains/strategy/`, `src/components/strategy/`, `src/app/strategy/`) are a same-day extraction because the boundaries are lint-enforced from day 1.
 
 ## 2. Goals
 
 **MVP goals (this spec):**
-- Restructure the repo into a monorepo with two apps and shared packages
-- Introduce a Python FastAPI backend (`strategy-api`) with a Next.js frontend (`strategy-ui`)
-- Record live **Binance USD-M perpetual futures** (`fapi.binance.com`) L2 depth + trades + **liquidations** for BTCUSDT + ETHUSDT to MinIO Parquet
-- Reconstruct the full L2 order book at any historical timestamp from recorded data
-- Expose a minimal UI that shows live book, live liquidation feed, and replays historical book
-- UI mood matches folio's MUJI aesthetic (warm cream, earth tones, generous whitespace — not a Bloomberg terminal)
+- Restructure the repo into a monorepo: `apps/folio/` (Next.js), `apps/strategy-api/` (Python), and minimal `packages/db` (Prisma schema shared across TS + as source-of-truth for Python).
+- Introduce a Python FastAPI service (`strategy-api`) with an internal recorder worker.
+- **Extend the existing Next.js app** (`apps/folio/`) to host both portfolio and strategy UIs under symmetric route groups `/folio/*` and `/strategy/*`, fronted by a landing page chooser at `/`.
+- Enforce **bounded context isolation** inside `apps/folio/`: `src/domains/folio/`, `src/domains/strategy/`, `src/components/folio/`, `src/components/strategy/`, `src/infrastructure/folio/`, `src/infrastructure/strategy/` — none may import from each other; only `src/shared/` (Shared Kernel: auth, identity, theme, config, UI primitives) is common.
+- Record live **Binance USD-M perpetual futures** (`fapi.binance.com`) L2 depth + trades + **liquidations** for BTCUSDT + ETHUSDT to MinIO Parquet.
+- Reconstruct the full L2 order book at any historical timestamp from recorded data.
+- Ship live book, live liquidation feed, and historical replay pages under `/strategy/*`.
+- UI mood matches folio's MUJI aesthetic across both sections (warm cream, earth tones, generous whitespace — not a Bloomberg terminal).
 
 **Explicit non-goals (future specs):**
 - Multi-exchange support (Bybit, OKX) — `ExchangeAdapter` port is designed for it but only Binance is implemented in this spec
@@ -36,33 +41,37 @@ The user wants to add a quantitative strategy subsystem, beginning with an order
 - Backtesting engine
 - Strategy runner / signal generation
 - Live/paper trading integration
-- Unified auth between folio and strategy-ui
+- Per-user strategy preferences / signals (strategy section is user-scoped for auth but recorder itself is a singleton in MVP)
+- Splitting `/strategy/*` out into its own Next.js app (deferred indefinitely; folder structure makes this a same-day job if ever needed)
 - ML models
 
 ## 3. Scope
 
 **In scope:**
-- Monorepo migration (move `folio-platform/` → `apps/folio/`)
-- Tooling: pnpm workspaces + Turborepo (TS), uv (Python)
-- Shared packages: `packages/db`, `packages/auth`, `packages/ui`
-- New apps: `apps/strategy-api` (Python), `apps/strategy-ui` (Next.js)
-- Binance USD-M perpetual futures WebSocket recorder worker (depth + trades + liquidations)
-- MinIO Parquet storage for tick data
-- Postgres metadata for recording sessions
-- Domain library: order book reconstruction, liquidation event handling
-- Minimal UI (MUJI aesthetic): live book view, live liquidation feed, historical replay with time scrubber
-- Hexagonal architecture + TDD across all new code
-- Two symbols: BTCUSDT-PERP, ETHUSDT-PERP
+- Monorepo migration (move `folio-platform/` → `apps/folio/`); pnpm workspaces + Turborepo; uv for Python.
+- `packages/db/` — extract Prisma schema from folio into a shared package.
+- `apps/strategy-api/` — new Python FastAPI service + recorder worker.
+- `apps/folio/` internal restructure:
+  - Bounded-context folders: `src/domains/{folio,strategy}/`, `src/infrastructure/{folio,strategy,shared}/`, `src/components/{ui,landing,folio,strategy}/`, `src/shared/` (Shared Kernel).
+  - URL migration: folio routes move from root to `/folio/*`; `/` becomes landing page; `/strategy/*` is new.
+  - ESLint `no-restricted-paths` rules enforcing cross-section non-import.
+  - Shared Kernel: `src/shared/{auth,identity,theme,config,observability,types}/` — literally identical concepts across sections.
+- Binance USD-M perpetual futures WebSocket recorder worker (depth + trades + liquidations).
+- MinIO Parquet storage for tick data.
+- Postgres metadata for recording sessions (new `RecordingSession` model).
+- Domain library (Python): order book reconstruction, liquidation event handling, hexagonal architecture, TDD.
+- Minimal strategy UI (MUJI aesthetic): live book view, live liquidation feed, historical replay with time scrubber.
+- Two symbols: BTCUSDT-PERP, ETHUSDT-PERP.
 
 **Out of scope (will not ship in this spec):**
-- Multi-exchange (Bybit, OKX) — adapter port designed for it, implementation deferred
-- CME futures (ES, NQ, CL) — separate spec
-- Spot market data
-- Any trading signal or feature calculation
-- Any backtest loop
-- Auth on `strategy-ui`
-- Mobile UI
-- Production deployment / Kubernetes manifests (local Docker Compose only)
+- Multi-exchange (Bybit, OKX) — adapter port designed for it, implementation deferred.
+- CME futures (ES, NQ, CL) — separate spec.
+- Spot market data.
+- Any trading signal or feature calculation.
+- Any backtest loop.
+- Mobile UI.
+- Production deployment / Kubernetes manifests (local Docker Compose only).
+- Splitting the strategy UI into a standalone app (a non-goal by design).
 
 ## 4. Target Users
 
@@ -76,21 +85,163 @@ Secondary: future contributors who will add strategies — the architecture must
 ```
 financial-platform/
 ├── apps/
-│   ├── folio/                           ← moved from folio-platform/ (git mv)
-│   ├── strategy-api/                    ← NEW: Python FastAPI + recorder worker
-│   └── strategy-ui/                     ← NEW: Next.js 16 + TS
+│   ├── folio/                          ← Next.js 16 app (portfolio + strategy UIs + landing)
+│   │                                     moved from folio-platform/ via git mv
+│   └── strategy-api/                   ← NEW: Python FastAPI + recorder worker
+│
 ├── packages/
-│   ├── db/                              ← Prisma schema + generated client (shared by TS apps)
-│   ├── auth/                            ← NextAuth config (shared by folio + strategy-ui in a later spec)
-│   └── ui/                              ← Shared React components (Tailwind, theme)
+│   └── db/                             ← Prisma schema (source of truth for both TS + Python)
+│                                         Python reads via asyncpg; Prisma owns all migrations
+│
 ├── docker-compose.yml                   ← postgres, minio, redis
 ├── pnpm-workspace.yaml
 ├── turbo.json
-├── .github/workflows/                   ← CI (lint + test gates)
+├── .github/workflows/                   ← CI (lint + test + ESLint boundaries gates)
 └── README.md
 ```
 
-### 5.2 Tooling Decisions
+**Key decisions locked in this spec:**
+- Only **one** Next.js app. Two user experiences ("folio" and "strategy") delivered via symmetric route groups, not via two separate processes.
+- Only **one** shared package: `packages/db`. No `packages/auth` or `packages/ui` in MVP — auth and UI primitives live inside `apps/folio/src/shared/` and `apps/folio/src/components/ui/` respectively. Extraction happens only when a *third* consumer appears.
+- The Python backend (`apps/strategy-api`) is fully separate. It owns the recorder, book replay, and all quant compute.
+
+### 5.2 Inside `apps/folio/src/` — Bounded Contexts + Shared Kernel
+
+```
+apps/folio/src/
+│
+├── app/                                ← Next.js App Router (URLs)
+│   ├── layout.tsx                      ← root: HTML, theme provider, session provider
+│   ├── page.tsx                        ← "/" LANDING PAGE (app chooser)
+│   ├── login/page.tsx
+│   │
+│   ├── folio/                          ← portfolio section
+│   │   ├── layout.tsx                  (folio chrome: airy, max-w-6xl)
+│   │   ├── page.tsx                    (was "/")
+│   │   ├── accounts/{page,[id]}.tsx
+│   │   ├── investments/page.tsx
+│   │   ├── upload/page.tsx
+│   │   └── settings/page.tsx
+│   │
+│   ├── strategy/                       ← strategy section
+│   │   ├── layout.tsx                  (strategy chrome: dense, max-w-1400, symbol picker)
+│   │   ├── page.tsx                    (strategy landing: active symbols, recent liqs)
+│   │   ├── book/[symbol]/page.tsx
+│   │   ├── replay/[symbol]/page.tsx
+│   │   └── sessions/page.tsx
+│   │
+│   └── api/
+│       ├── auth/[...nextauth]/route.ts ← shared
+│       ├── folio/                      (was /api/*; redirected for back-compat)
+│       │   ├── accounts/route.ts
+│       │   ├── holdings/route.ts
+│       │   ├── transactions/route.ts
+│       │   ├── platforms/route.ts
+│       │   ├── widgets/route.ts
+│       │   ├── scan/route.ts
+│       │   └── prices/route.ts
+│       └── strategy/                   ← proxy endpoints to strategy-api
+│           ├── book/route.ts
+│           ├── sessions/route.ts
+│           └── liquidations/route.ts
+│
+├── domains/                            ← PURE domain logic (no I/O, no framework)
+│   ├── folio/
+│   │   ├── entities/                   (Account, Holding, Transaction, WidgetConfig)
+│   │   ├── value-objects/              (Money, Currency, Percentage — folio semantics)
+│   │   ├── use-cases/                  (AddHolding, UpdateBalance, ScanStatement, ...)
+│   │   ├── ports/                      (HoldingRepo, TransactionRepo, ScannerProvider ifaces)
+│   │   └── index.ts                    (public API — exports use-cases + entities only)
+│   └── strategy/
+│       ├── entities/                   (OrderBookView, LiquidationEventVm, SessionVm)
+│       ├── value-objects/              (Price, Quantity, Spread — strategy semantics, Decimal 10dp)
+│       ├── use-cases/                  (LoadReplaySnapshot, StreamBook, ListSessions, ...)
+│       ├── ports/                      (BookApiClient, StreamClient ifaces)
+│       └── index.ts
+│
+├── infrastructure/                     ← ADAPTERS (I/O implementations)
+│   ├── folio/
+│   │   └── prisma/                     (PrismaHoldingRepo etc. implement folio ports)
+│   ├── strategy/
+│   │   ├── http/                       (FetchBookApiClient — calls strategy-api via HTTP)
+│   │   └── websocket/                  (WsStreamClient — live book/liq feeds)
+│   └── shared/
+│       ├── next-auth.ts                (NextAuth wiring; used by shared/auth/ façade)
+│       ├── logger.ts                   (pino wrapper)
+│       └── env.ts                      (strongly-typed env loading)
+│
+├── components/                         ← PRESENTATIONAL UI
+│   ├── ui/                             ← shared primitives (no domain knowledge)
+│   │   ├── button.tsx, card.tsx, input.tsx
+│   │   ├── nav.tsx, app-switcher.tsx, user-menu.tsx
+│   │   ├── theme-toggle.tsx, theme-provider.tsx
+│   ├── landing/                        ← landing page components only
+│   │   ├── app-card.tsx, recent-activity.tsx
+│   ├── folio/                          ← folio-only components
+│   │   ├── accounts/{account-card, holding-edit-form, ...}.tsx
+│   │   ├── investments/{portfolio-summary, holdings-by-asset, ...}.tsx
+│   │   ├── upload/{drop-zone, model-selector, scan-progress, ...}.tsx
+│   │   ├── dashboard/{period-selector, sortable-widget, net-worth, ...}.tsx
+│   │   └── charts/{spending-heatmap, portfolio-area, ...}.tsx
+│   └── strategy/                       ← strategy-only components
+│       ├── book-ladder.tsx, depth-chart.tsx
+│       ├── liquidation-feed.tsx, time-scrubber.tsx
+│       └── symbol-picker.tsx
+│
+├── shared/                             ← SHARED KERNEL — literally identical across sections
+│   ├── auth/
+│   │   ├── session.ts                  (getSession, requireUser, requireRole)
+│   │   └── middleware.ts               (route guards for /folio/* and /strategy/*)
+│   ├── identity/
+│   │   └── user.ts                     (canonical User type, re-exported from Prisma)
+│   ├── theme/
+│   │   ├── theme-provider.tsx
+│   │   └── use-theme.ts
+│   ├── config/env.ts
+│   ├── observability/logger.ts
+│   └── types/
+│       ├── branded.ts, result.ts
+│   └── README.md                       (allow-list: what may be added to shared/ and why)
+│
+├── hooks/                              ← shared hooks (rare; keep tiny)
+├── lib/                                ← tiny utilities (currency format, date format — split per-section if they diverge)
+└── styles/{globals,theme}.css
+
+tests/
+├── folio/{unit,use-cases,integration}/
+├── strategy/{unit,use-cases,integration}/
+├── shared/ui/
+└── e2e/{folio,strategy,landing}.spec.ts
+```
+
+**Boundary invariants** (enforced by ESLint `no-restricted-paths`):
+
+1. `domains/folio` and `domains/strategy` never import from each other.
+2. `components/folio` and `components/strategy` never import from each other.
+3. `domains/*` imports nothing from `app/`, `components/`, `infrastructure/`, `hooks/`.
+4. `shared/` is a leaf — nothing in `shared/` imports from `domains/`, `components/folio`, `components/strategy`, or `app/`.
+5. Cross-section data flow happens through HTTP (`/api/folio/*` ↔ `/api/strategy/*`), never through direct import of the other domain.
+
+### 5.3 URL Structure
+
+| URL | Purpose |
+|---|---|
+| `/` | Landing page (app chooser) |
+| `/login` | Login (shared) |
+| `/folio` | Folio dashboard (was `/`) |
+| `/folio/accounts`, `/folio/accounts/[id]` | was `/accounts/...` |
+| `/folio/investments` | was `/investments` |
+| `/folio/upload` | was `/upload` |
+| `/folio/settings` | was `/settings` |
+| `/strategy` | Strategy landing |
+| `/strategy/book/[symbol]` | Live book |
+| `/strategy/replay/[symbol]` | Historical replay |
+| `/strategy/sessions` | Recorded sessions list |
+| `/api/auth/*` | NextAuth |
+| `/api/folio/*` | Folio APIs (was `/api/*`; `next.config.ts` redirects old paths permanently) |
+| `/api/strategy/*` | Strategy API proxy → Python strategy-api on port 8000 |
+
+### 5.4 Tooling Decisions
 
 | Concern | Choice | Rationale |
 |---|---|---|
@@ -102,8 +253,9 @@ financial-platform/
 | Node version | 22 LTS | Next.js 16 baseline |
 | Python version | 3.12 | Supported by all chosen libs |
 | Local infra | Docker Compose | Postgres, MinIO, Redis (augment existing folio compose) |
+| Boundary enforcement | ESLint `no-restricted-paths` + CI grep | Make modular-monolith discipline mechanical |
 
-### 5.3 High-Level Data Flow
+### 5.5 High-Level Data Flow
 
 ```
 Binance fapi WS ──► recorder (Python worker) ──► MinIO Parquet
@@ -113,33 +265,35 @@ Binance fapi WS ──► recorder (Python worker) ──► MinIO Parquet
                         │
                         └──► (optional future) Redis pub/sub ──► live WS clients
 
-strategy-ui (Next.js)
+Browser (localhost:3001)
    │
-   ├── HTTP ──► strategy-api (FastAPI)
-   │              │
-   │              ├── /book/snapshot?symbol=&ts=    ──► use case: BookAtTime
-   │              │                                          │
-   │              │                                          ├──► BookStore port (MinIO adapter)
-   │              │                                          └──► SessionRepo port (PG adapter)
-   │              │
-   │              └── /sessions, /trades, /symbols
+   ├── HTTP ──► Next.js /api/strategy/* ──► strategy-api /book, /sessions, /liquidations
+   │                (auth done in Next.js;               │
+   │                 server-side fetch)                  ├──► BookAtTime use case
+   │                                                     ├──► BookStore port (MinIO adapter)
+   │                                                     └──► SessionRepo port (PG adapter)
    │
-   └── WS ──────► strategy-api /stream/book         ──► subscribes to recorder feed
+   └── WS direct ──► strategy-api /stream/book, /stream/liquidations
+                (market data is public; WS has own cross-origin model; no CORS pain)
 ```
 
-### 5.4 Architectural Style — Hexagonal (Ports & Adapters)
+Mutations always go through Next.js (auth enforced). Market-data reads can go direct (public).
+
+### 5.6 Architectural Style — Hexagonal (Ports & Adapters) on both sides
 
 **Principle:** business logic (domain) lives inside a circle. All I/O (HTTP, WebSocket, DB, filesystem, message bus) lives outside. The inside communicates with the outside only through named interfaces ("ports"). Concrete implementations ("adapters") live outside and implement the ports.
 
-**Dependency rule:** dependencies point inward only. `adapters/` imports `ports/`. `application/` imports `domain/` and `ports/`. `domain/` imports nothing from outside itself.
+**Dependency rule:** dependencies point inward only.
+- Python (`strategy-api`): `adapters/` → `ports/`. `application/` → `domain/` + `ports/`. `domain/` → nothing outside itself.
+- TypeScript (`apps/folio`): `infrastructure/<section>/` → `domains/<section>/ports/`. `app/<section>/` and `components/<section>/` → `domains/<section>/use-cases` + `shared/`. `domains/<section>/` → `shared/` only.
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│  API / WebSocket / CLI  (drivers / inbound adapters) │
+│  API / WebSocket / CLI  (drivers / inbound adapters) │  ← FastAPI / Next.js route handlers
 └──────────────────┬───────────────────────────────────┘
                    │ calls
 ┌──────────────────▼───────────────────────────────────┐
-│  application/ (use cases — orchestration)            │
+│  application/ or use-cases/ (orchestration)          │
 └─────┬──────────────────────────────────────┬─────────┘
       │ uses                                 │ uses
 ┌─────▼────────┐                       ┌─────▼─────────┐
@@ -148,29 +302,74 @@ strategy-ui (Next.js)
 └──────────────┘                       └─────▲─────────┘
                                              │ implemented by
                                        ┌─────┴─────────┐
-                                       │  adapters/    │
-                                       │  (outbound)   │
-                                       │  MinIO / PG / │
-                                       │  Binance WS   │
+                                       │  adapters/    │  ← MinIO / PG / Binance WS
+                                       │  (outbound)   │    Prisma / fetch / ws
                                        └───────────────┘
 ```
+
+Same shape in Python and TypeScript. Learning the vocabulary once pays off three times.
 
 ## 6. Design Patterns Applied
 
 Only the patterns that earn their keep. No singletons, no visitors, no decorator chains on domain, no CQRS.
 
-| Pattern | Applied at | Purpose |
-|---|---|---|
-| **Hexagonal (meta)** | `strategy-api/` folder layout | Separate pure logic from I/O |
-| **Strategy** | `domain/strategies/Strategy` ABC (stub in MVP) | Pluggable algorithm interface for future strategies |
-| **Adapter** | `ports/exchange.py` + `adapters/binance/` | Swap exchanges without touching domain |
-| **Repository** | `ports/session_repo.py`, `ports/book_store.py` | Hide Parquet/MinIO/Postgres from domain |
-| **Observer / PubSub** | recorder → subscribers (UI WS + future feature workers) | Decouple producers from consumers |
-| **Value Object** | `Price`, `Quantity`, `OrderBookSnapshot` — `@dataclass(frozen=True)` | Eliminate mutation-bug class in hot path |
-| **Factory / Registry** | `ExchangeRegistry` (mirrors existing folio `ScannerRegistry`) | Build adapters by name for config-driven selection |
-| **Dependency Injection** | FastAPI `Depends()` | Inject adapters into use cases; swap for fakes in tests |
+### 6.1 Pattern catalogue (shared vocabulary across all three apps)
 
-**Stub-now-grow-later:** the `Strategy` ABC and registry are scaffolded in this MVP even though no concrete strategies are implemented. This establishes the seam so future strategies are trivial additions.
+| Pattern | Python (`strategy-api`) | TypeScript (`apps/folio`) | Purpose |
+|---|---|---|---|
+| **Hexagonal** | `domain/` + `ports/` + `adapters/` + `application/` | `domains/<section>/` + `infrastructure/<section>/` | Separate pure logic from I/O |
+| **Bounded Context** | one context (`strategy`) per app | `folio` and `strategy` as sibling domains in one app | Modular-monolith isolation |
+| **Shared Kernel** | — (single context) | `src/shared/` — auth, identity, theme, config, UI primitives | Minimum shared concepts; everything else duplicated |
+| **Repository** | `BookStore`, `SessionRepository` | `HoldingRepo`, `BookApiClient` | Hide I/O detail from domain |
+| **Adapter** | `BinanceAdapter : ExchangeAdapter` | `PrismaHoldingRepo : HoldingRepo`, `FetchBookApiClient : BookApiClient` | Swap implementations without touching domain |
+| **Strategy (GoF)** | `Strategy` ABC (stub in MVP) | `ScannerProvider` iface (already exists in folio) | Pluggable algorithm |
+| **Observer / PubSub** | recorder → subscribers (UI WS + future feature workers) | — | Decouple producers from consumers |
+| **Value Object** | `Price`, `Quantity`, `OrderBookSnapshot` — `@dataclass(frozen=True)` | `Money`, `Percentage` (folio), `Price`, `Quantity`, `Spread` (strategy) — branded types | Eliminate mutation-bug class; distinct types for distinct concepts |
+| **Factory / Registry** | `ExchangeRegistry` | `ScannerRegistry` (exists), `SymbolRegistry` (future) | Build adapters by name |
+| **Dependency Injection** | FastAPI `Depends()` | constructor args / factory functions | Inject adapters into use cases; swap for fakes in tests |
+| **Use Case** | `BookAtTime.execute()`, `RecordSession.run()` | `AddHolding.execute()`, `LoadReplaySnapshot.execute()` | Orchestration — a request-shaped unit of work |
+
+**Consistency rule:** a repository in TS is still called `*Repo`. A use case in Python is still called `*UseCase`/verb-object. A value object is still a frozen dataclass / branded type. When you switch languages you don't switch mental models.
+
+### 6.2 Shared Kernel — what may go in, what may not
+
+The rule: **if the concept is *literally identical* in both sections (not just "similar looking"), it goes in `src/shared/`. Anything else is duplicated, on purpose.** Duplication avoids the "component grows 15 mode-switching props" trap.
+
+**Allowed in `src/shared/`:**
+- Auth: `requireUser`, `getSession`, `requireRole`, NextAuth middleware
+- Identity: canonical `User` type (re-exported from Prisma client)
+- Theme: light/dark/muji provider + `useTheme` hook
+- Config: typed env parsing
+- Observability: logger
+- Type utilities: `Branded<T, Name>`, `Result<T, E>`
+
+**NOT allowed in `src/shared/`:**
+- Money / Currency — folio uses Decimal(2dp, banker's rounding), strategy uses Decimal(10dp, truncate). Different semantics → separate types per section.
+- Date formatting — folio shows "Jan 15, 2026", strategy shows "14:07:23.123456789". Different semantics → separate.
+- `Transaction` — folio has bank-statement transactions, strategy (eventually) has trade-fills. Different.
+- `Account` — folio has financial accounts, NextAuth has OAuth-link accounts, strategy has nothing. Name collision ≠ concept identity.
+- Any section-specific component (chart, widget, form).
+
+The `src/shared/README.md` file is the living allow-list. Additions require review ("is this *really* shared, or merely *similar*?"). CODEOWNERS covers `src/shared/` to make this review mandatory.
+
+### 6.3 Cross-section data flow
+
+Sections never import each other's domain/components/infrastructure. When one section needs data owned by the other:
+
+1. The consumer calls the owner's HTTP endpoint: `fetch("/api/strategy/liquidations/recent")`.
+2. The owner's API route handler calls its own use-case.
+3. Response is JSON.
+
+Trade-off: one extra hop vs direct import. Benefit: zero cross-section coupling. Future-proof for extraction.
+
+Landing page is a micro-context that can read both sides via their HTTP APIs for summary widgets ("recent activity").
+
+### 6.4 Stub-now-grow-later
+
+Scaffolded seams that ship empty in MVP but establish extension points:
+- `Strategy` ABC + registry (Python) — no concrete strategies, but Spec #4 drops in cleanly.
+- `ScannerRegistry` pattern reused as `ExchangeRegistry` for multi-exchange (Spec #6).
+- `UserPreference` table reserved for per-user settings (appears Spec #4+).
 
 ## 7. Detailed Layer Design
 
@@ -678,56 +877,82 @@ Non-goals for MVP: sub-ms latency, distributed recording, sharded storage.
 
 ## 12. Security Considerations
 
-- MVP is localhost-only. No auth on strategy-api.
+- MVP is localhost-only. Next.js app on `:3001`; strategy-api on `:8000`; MinIO on `:9000`; Postgres on `:5434`.
+- Auth is NextAuth inside `apps/folio/`. Both `/folio/*` and `/strategy/*` routes require session (middleware in `src/shared/auth/middleware.ts`).
+- **strategy-api has no auth in MVP.** It sits on localhost and is reachable only from the Next.js server (`/api/strategy/*` proxy) and the browser WS (market data is public). When mutations-per-user arrive (Spec #4+), Next.js signs a short-lived server-to-server token or strategy-api verifies the shared `NEXTAUTH_SECRET` via JWT.
 - No API keys required for Binance public market data.
-- MinIO credentials in `.env`, never committed. `.env.example` provided.
-- No PII in any strategy data — only public market data.
-- When strategy-ui gets auth in a later spec, it will reuse `packages/auth` (same NextAuth config as folio).
+- MinIO credentials in `.env`, never committed. `.env.example` provided at repo root + per-app.
+- No PII in strategy data — only public market data.
+- Cookie-based session; single origin (`localhost:3001`) so no cross-origin complexity.
 
 ## 13. Rollout Plan
 
-Because this is a greenfield subsystem, rollout is purely local-dev. The folio migration is the only risky step.
+Greenfield subsystem, local-dev only. Folio's URL migration and the monorepo restructure are the two risky steps; both are guarded by phased commits and redirects.
 
 **Phase 1 — Monorepo scaffold (non-breaking to folio)**
-- Create `apps/`, `packages/` directories empty
-- Set up `pnpm-workspace.yaml`, `turbo.json`
-- Verify folio still works when renamed via `git mv folio-platform apps/folio` and paths fixed
-- Commit on green: `chore: restructure to monorepo, move folio to apps/folio`
+- Create `apps/`, `packages/` directory structure.
+- Set up `pnpm-workspace.yaml`, `turbo.json`, root `package.json`, `.nvmrc`, `.npmrc`.
+- `git mv folio-platform → apps/folio` (preserves history).
+- Rename folio package `folio-platform → folio`; replace `package-lock.json` with root `pnpm-lock.yaml`.
+- Verify folio still runs: `pnpm -F folio dev|test|build|lint`.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-1-monorepo.md`.
+- Commit on green: `chore: restructure to monorepo, move folio to apps/folio`.
 
-**Phase 2 — Shared packages**
-- Extract `packages/db` (move prisma/ from folio)
-- Extract `packages/auth` (move next-auth config)
-- Extract `packages/ui` (move shared components)
-- Folio imports via workspace paths
-- Verify folio still works end-to-end
+**Phase 2 — Shared kernel + structure + folio URL migration**
+- Extract `packages/db/` — Prisma schema moves there; folio imports via `@folio/db`.
+- Inside `apps/folio/src/`: create skeleton `domains/{folio,strategy}/`, `infrastructure/{folio,strategy,shared}/`, `components/{ui,landing,folio,strategy}/`, `shared/{auth,identity,theme,config,observability,types}/`.
+- Path aliases in `tsconfig.json` (`@/*` → `./src/*`).
+- ESLint `no-restricted-paths` boundary rules (Invariants 1–5 from §5.2).
+- Migrate folio URL structure: `/ → /folio/*`; add permanent redirects in `next.config.ts`.
+- Move folio components: `src/components/{accounts,dashboard,upload,investments,charts}/` → `src/components/folio/...`.
+- Move shared components: `src/components/{nav,theme-*}.tsx` → `src/components/ui/`.
+- Create landing page at `src/app/page.tsx` (MUJI chooser with two app cards + recent activity).
+- Add `components/ui/app-switcher.tsx` + `components/ui/user-menu.tsx`.
+- Verify: folio works end-to-end at new URLs; redirects work for old bookmarks; boundary lint is green.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-2-structure.md`.
+- Commit on green: `refactor(folio): relocate to /folio/*, extract packages/db, add shared kernel + boundaries`.
 
-**Phase 3 — strategy-api skeleton**
-- Scaffold Python project with uv
-- Domain layer first (TDD): types, events, OrderBook, apply, replay
-- Ports defined
-- Fakes for all ports
-- Use cases (TDD) with fakes
+**Phase 3 — `apps/strategy-api/` skeleton + domain (TDD)**
+- Scaffold Python project with uv in `apps/strategy-api/`.
+- Domain layer first: `types.py`, `events.py`, `book/{order_book,apply,replay}.py`, `strategies/base.py`.
+- Ports: `exchange.py`, `book_store.py`, `session_repo.py`.
+- Fakes for all ports: `in_memory_book_store`, `fake_exchange`, `fake_session_repo`.
+- Use cases (TDD) with fakes: `BookAtTime`, `RecordSession` (skeleton), `ListSessions`.
+- `uv run pytest` green; coverage 90% on domain/application.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-3-strategy-api-domain.md`.
+- Commit on green.
 
-**Phase 4 — strategy-api adapters**
-- BinanceAdapter with recorded fixture tests
-- MinioBookStore with testcontainers
-- PgSessionRepo with testcontainers
-- Wire it all into FastAPI with DI
+**Phase 4 — `apps/strategy-api/` adapters**
+- `adapters/binance/{websocket,rest,adapter}.py` — with recorded WS fixtures for tests.
+- `adapters/minio_book_store.py` — integration tests via Testcontainers MinIO.
+- `adapters/pg_session_repo.py` — integration tests via Testcontainers Postgres.
+- Wire FastAPI with DI: `api/main.py`, `api/routes/{health,sessions,book,stream}.py`.
+- `uv run pytest` green including integration.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-4-adapters.md`.
 
-**Phase 5 — Recorder worker**
-- `workers/recorder.py` entry point
-- End-to-end local test: record BTC for 5 minutes, verify files in MinIO, verify session row in PG
+**Phase 5 — Recorder worker + root docker-compose**
+- `workers/recorder.py` entrypoint; record one symbol per asyncio task; 15-min Parquet flush.
+- Expand `docker-compose.yml` at repo root with `postgres`, `minio`, `redis` services (augments existing folio compose).
+- End-to-end local test: record BTC for 5 minutes, verify Parquet files in MinIO + session row in PG.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-5-recorder.md`.
 
-**Phase 6 — strategy-ui**
-- Next.js scaffold on port 3002
-- Home, live view, replay view
-- `BookLadder`, `DepthChart`, `TimeScrubber` components
-- Integration test: replay page loads historical book
+**Phase 6 — Strategy section in folio (routes + domain + adapters + components)**
+- Add `apps/folio/src/app/strategy/layout.tsx` + `page.tsx` + `book/[symbol]/page.tsx` + `replay/[symbol]/page.tsx` + `sessions/page.tsx`.
+- `apps/folio/src/app/api/strategy/{book,sessions,liquidations}/route.ts` — proxy routes to strategy-api.
+- `apps/folio/src/domains/strategy/` — entities, value objects, use-cases (TDD with fakes).
+- `apps/folio/src/infrastructure/strategy/{http,websocket}/` — implements strategy ports against strategy-api.
+- `apps/folio/src/components/strategy/{book-ladder,depth-chart,liquidation-feed,time-scrubber,symbol-picker}.tsx`.
+- E2E test (Playwright): `/strategy/replay/BTCUSDT` loads historical book and the scrubber works.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-6-strategy-section.md`.
 
 **Phase 7 — CI + docs**
-- GitHub Actions: lint + test for all apps
-- Root README with monorepo dev instructions
-- Per-app READMEs
+- GitHub Actions: lint + test + boundary-check + coverage gates for `apps/folio` and `apps/strategy-api`.
+- Per-section coverage gates: 90% on `apps/folio/src/domains/**` (folio and strategy).
+- `docs/architecture/adding-a-section.md` template (reusable when adding a 3rd, 4th bounded context).
+- Root README with monorepo dev instructions.
+- Per-app READMEs.
+- `CODEOWNERS` with `src/shared/` flagged for extra review.
+- Plan: `docs/superpowers/plans/2026-04-18-order-flow-phase-7-ci-docs.md`.
 
 ## 14. Risks & Mitigations
 
@@ -745,13 +970,16 @@ Because this is a greenfield subsystem, rollout is purely local-dev. The folio m
 
 The MVP is complete and acceptable when:
 
-1. Running `docker compose up` + `pnpm dev` + `uv run python -m strategy_api.workers.recorder` from a fresh clone produces a working local stack
-2. The recorder writes valid Parquet files to MinIO and session rows to Postgres for all three configured symbols
-3. `GET /book/snapshot?symbol=BTCUSDT&ts=<recent>` returns a reconstructed book within 1 second
-4. The replay UI at `/replay/BTCUSDT` loads, accepts a timestamp, and renders the correct L2 ladder
-5. `uv run pytest` and `pnpm test` both pass with coverage gates met (90% domain, 70% overall)
-6. The folio app continues to work exactly as before the migration (manual smoke: login, view dashboard, upload a file, add a transaction)
-7. `docs/superpowers/specs/2026-04-18-order-flow-mvp-design.md` is merged and this file is referenced from the root README
+1. Running `docker compose up` + `pnpm dev` + `uv run python -m strategy_api.workers.recorder` from a fresh clone produces a working local stack.
+2. The recorder writes valid Parquet files to MinIO and session rows to Postgres for both configured symbols (BTCUSDT, ETHUSDT).
+3. `GET http://localhost:8000/book/snapshot?symbol=BTCUSDT&ts=<recent>` returns a reconstructed book within 1 second.
+4. The landing page at `http://localhost:3001/` renders with two cards (folio, strategy) and reaches each section on click.
+5. The replay UI at `/strategy/replay/BTCUSDT` loads, accepts a timestamp, and renders the correct L2 ladder.
+6. `uv run pytest` and `pnpm test` both pass with coverage gates met: 90% on `apps/folio/src/domains/{folio,strategy}/**` and `apps/strategy-api/src/{domain,application}/**`; 70% overall.
+7. ESLint boundary rules pass: no imports between `domains/folio` ↔ `domains/strategy`, `components/folio` ↔ `components/strategy`, and nothing in `shared/` imports from `domains/` or `components/{folio,strategy}/`.
+8. The folio app continues to work at its new URLs (manual smoke: login, view `/folio` dashboard, upload a file, add a transaction). Old URLs (`/accounts`, `/investments`, etc.) return 308 redirects to their new `/folio/*` counterparts.
+9. One `NEXTAUTH_SECRET` in root `.env`; one login session covers both `/folio/*` and `/strategy/*`.
+10. `docs/superpowers/specs/2026-04-18-order-flow-mvp-design.md` is merged and referenced from the root README; `docs/architecture/adding-a-section.md` exists as the reusable template for future bounded contexts.
 
 ## 16. Multi-Spec Roadmap
 
@@ -759,16 +987,17 @@ This MVP is spec #1 of a planned sequence. Each subsequent spec is a focused uni
 
 | # | Spec | Scope | Depends on |
 |---|---|---|---|
-| **1** (this) | **Order Flow MVP** | Monorepo, Binance perps recorder, book replay, MUJI live+replay UI | — |
-| 2 | **Order Flow Features** | OFI, CVD, volume delta, footprint calculators (pure domain + unit tests) | 1 |
-| 3 | **Backtest Engine** | Historical event-driven replay, signal evaluation harness, PnL computation | 1, 2 |
-| 4 | **Strategy Runner + Signals** | `Strategy` interface fully implemented; first strategy (order-flow v1) produces live signals | 1, 2, 3 |
-| 5 | **Paper Trading** | `PaperOrder`/`PaperFill`/`PaperPosition` models, simulated fill engine, equity curve, trade journal UI | 1, 2, 4 |
+| **1** (this) | **Order Flow MVP** | Monorepo, merged Next.js UI with folio/strategy bounded contexts + landing page, Binance perps recorder, book replay | — |
+| 2 | **Order Flow Features** | OFI, CVD, volume delta, footprint calculators (pure domain + unit tests). Lives in `apps/strategy-api/src/domain/features/`. | 1 |
+| 3 | **Backtest Engine** | Historical event-driven replay, signal evaluation harness, PnL computation. Python-side, backtest UI under `/strategy/backtest/*`. | 1, 2 |
+| 4 | **Strategy Runner + Signals** | `Strategy` interface fully implemented; first strategy (order-flow v1) produces live signals. Per-user `StrategyPreference` table introduced. | 1, 2, 3 |
+| 5 | **Paper Trading** | `PaperOrder`/`PaperFill`/`PaperPosition` models, simulated fill engine, equity curve, trade journal UI. Cross-section widget on folio dashboard ("Strategy PnL today"). | 1, 2, 4 |
 | 6 | **Multi-Exchange** | Bybit adapter + OKX adapter (validates `ExchangeAdapter` port abstraction) | 1 |
-| 7 | **Strategy UI Auth** | Unify NextAuth via `packages/auth`; protect strategy routes | 1 |
+| 7 | **Advanced Auth & Isolation** | Per-section RBAC, API-key issuance for external consumers, session revocation. (Basic unified auth is already in MVP via shared NextAuth.) | 1 |
 | 8 | **Observability** | Prometheus metrics, tracing, alerting on recorder gaps | 1 |
 | 9 | **Live/Real Trading** | Real broker integration (IBKR or exchange-native); risk controls; kill switch | 5 |
 | 10+ | **More Strategies** | Momentum, mean reversion, liquidation-based, etc. — each one spec each | 4 |
+| — | **UI Split (if ever needed)** | Extract `/strategy/*` + `domains/strategy/` into `apps/strategy-ui/` on its own port. **Not planned.** Listed here so future-you knows boundaries are already respected; the split is mechanical when the need arrives (different release cadence, mobile companion, external consumers). | 1 |
 
 **Rules of the roadmap:**
 - Each spec gets its own `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`
@@ -1035,18 +1264,87 @@ pnpm install
 docker compose up -d
 pnpm -F db prisma migrate dev
 
-# Daily dev
+# Daily dev (ONE Next.js process; port 3001 serves folio + strategy + landing)
 docker compose up -d
-pnpm -F folio dev                   # port 3001
-pnpm -F strategy-ui dev             # port 3002
-(cd apps/strategy-api && uv run uvicorn strategy_api.api.main:app --reload)
-(cd apps/strategy-api && uv run python -m strategy_api.workers.recorder --symbols BTCUSDT,ETHUSDT)
+pnpm -F folio dev                                     # http://localhost:3001
+(cd apps/strategy-api && uv run uvicorn strategy_api.api.main:app --reload)   # :8000
+(cd apps/strategy-api && uv run python -m strategy_api.workers.recorder \
+    --symbols BTCUSDT,ETHUSDT)
 
 # Tests
-pnpm test                           # all TS apps
+pnpm -F folio test                  # vitest (folio + strategy TS domains)
+pnpm -F folio test:e2e              # playwright (landing + folio + strategy)
+pnpm -F folio lint                  # ESLint + boundary rules
 (cd apps/strategy-api && uv run pytest)
-pnpm test:e2e                       # playwright
+(cd apps/strategy-api && uv run pytest --cov=src --cov-report=term-missing)
 
-# DB migrations
+# DB migrations (Prisma is source of truth; Python reads the same schema)
 pnpm -F db prisma migrate dev --name add_recording_session
+
+# Boundary violation quick-check (CI runs this too)
+pnpm -F folio lint:boundaries       # wraps ESLint no-restricted-paths
 ```
+
+## 20. Appendix — Adding a New Bounded Context
+
+This appendix is the *playbook* for adding a new section (e.g. `quant`, `research`, `paper-trading`) to the monorepo. The architectural discipline in this spec is designed so this is a **mechanical ~40-minute ceremony**, not a refactor.
+
+### 20.1 Pre-flight check
+
+Before adding a section, answer:
+1. Is this concept *genuinely separate* from folio and strategy (different user goal, different data)? If it's a feature, it belongs inside an existing section, not a new one.
+2. Is there Python compute behind it? If yes, plan a `apps/<name>-api/` service too.
+3. Will it ever need a `User.id` scope? Assume yes — it uses `requireUser()` from `shared/auth/`.
+
+### 20.2 Checklist
+
+```
+[ ] Create folders in apps/folio/src/:
+      app/<name>/{layout.tsx,page.tsx}
+      app/api/<name>/               (empty for now)
+      domains/<name>/{entities,value-objects,use-cases,ports,index.ts}
+      infrastructure/<name>/
+      components/<name>/
+      tests/<name>/{unit,use-cases,integration}/
+
+[ ] Add ESLint boundary rules in apps/folio/eslint.config.mjs:
+      • <name> ↔ folio: forbid both directions
+      • <name> ↔ strategy: forbid both directions
+      • shared/: unchanged (already a leaf; <name> may import from it)
+
+[ ] Add landing card in src/components/landing/app-cards.tsx:
+      <AppCard href="/<name>" title="<name>" subtitle="..." />
+
+[ ] Add AppSwitcher entry in src/components/ui/app-switcher.tsx:
+      APPS.push({ id: "<name>", label: "<name>", href: "/<name>" })
+
+[ ] Add CODEOWNERS line:
+      /apps/folio/src/domains/<name>/       @owner
+
+[ ] Write docs/architecture/<name>.md (half a page: purpose, boundaries, cross-section contracts)
+
+[ ] Write the first failing test in tests/<name>/unit/ — TDD starts immediately.
+
+[ ] (If Python) Scaffold apps/<name>-api/ with uv, mirroring strategy-api's hex layout.
+
+[ ] Update spec §16 Multi-Spec Roadmap with the new section's roadmap entry.
+```
+
+### 20.3 Golden rules
+
+1. **Duplicate, don't share.** If the new section needs something that looks like an existing folio or strategy component, duplicate it first. Only promote to `shared/` after a *third* consumer appears and the concept is genuinely identical.
+2. **HTTP for cross-section data.** The new section's UI reads from other sections only via `fetch("/api/folio/...")` or `fetch("/api/strategy/...")` — never direct import.
+3. **Same pattern vocabulary.** Hexagonal (domain + ports + adapters + use-cases), Repository, Adapter, Value Object, Factory/Registry. Learn once, apply everywhere.
+4. **TDD non-negotiable.** No implementation code before a failing test. Coverage gate enforced in CI.
+5. **Boundaries are lint-enforced.** If ESLint says you can't import `domains/folio/` from `domains/<name>/`, don't `// eslint-disable` it. Use HTTP.
+
+### 20.4 Estimated cost
+
+| Step | Time |
+|---|---|
+| Folder creation + lint rules + landing card + switcher + CODEOWNERS | 20 min |
+| First skeleton use-case (entity + port + fake + passing test) | 20 min |
+| First route rendering an empty page | 10 min |
+| **Total to "section skeleton ready for feature work"** | **~50 min** |
+
+Anything beyond that is the feature work itself, which is the interesting part.
