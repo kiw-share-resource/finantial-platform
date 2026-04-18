@@ -159,44 +159,49 @@ export default function StrategySymbolPage() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {/* Footprint + volume profile + delta row, all inside one box so
+              the delta under each candle stick reads as part of the same
+              chart, not a separate widget. */}
           <div
             style={{
-              display: 'flex',
-              gap: 0,
               border: '1px solid #2a2a2a',
               borderRadius: 4,
               overflow: 'hidden',
             }}
           >
-            <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
-              <VolumeProfileChart
-                candles={candles}
-                priceMin={priceRange.priceMin}
-                priceMax={priceRange.priceMax}
-                width={PROFILE_WIDTH}
-                height={FOOTPRINT_HEIGHT}
-              />
+            <div style={{ display: 'flex', gap: 0 }}>
+              <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
+                <VolumeProfileChart
+                  candles={candles}
+                  priceMin={priceRange.priceMin}
+                  priceMax={priceRange.priceMax}
+                  width={PROFILE_WIDTH}
+                  height={FOOTPRINT_HEIGHT}
+                />
+              </div>
+              <div style={{ flexGrow: 1, minWidth: 0 }}>
+                <FootprintChart
+                  candles={candles}
+                  mode={mode}
+                  height={FOOTPRINT_HEIGHT}
+                  priceMin={priceRange.priceMin}
+                  priceMax={priceRange.priceMax}
+                  groupId={groupId}
+                />
+              </div>
             </div>
-            <div style={{ flexGrow: 1, minWidth: 0 }}>
-              <FootprintChart
-                candles={candles}
-                mode={mode}
-                height={FOOTPRINT_HEIGHT}
-                priceMin={priceRange.priceMin}
-                priceMax={priceRange.priceMax}
-                groupId={groupId}
-              />
+            {/* Delta + total volume per candle, aligned to the footprint
+                x-axis via shared groupId. Offset left by the profile width
+                so labels sit directly under each candle column. */}
+            <div
+              style={{
+                marginLeft: PROFILE_WIDTH,
+                borderTop: '1px solid #2a2a2a',
+                background: '#0f0f0f',
+              }}
+            >
+              <DeltaRow candles={candles} groupId={groupId} />
             </div>
-          </div>
-          <div
-            style={{
-              marginLeft: PROFILE_WIDTH,
-              border: '1px solid #2a2a2a',
-              borderRadius: 4,
-              overflow: 'hidden',
-            }}
-          >
-            <DeltaRow candles={candles} groupId={groupId} />
           </div>
           <div
             style={{
