@@ -57,7 +57,7 @@ export function buildChartOption(
   const times = candles.map((c) => c.open_time)
   const ctx: CellCtx = { candles, bucketSize, mode }
 
-  const zoomCount = Math.min(25, Math.max(1, candles.length))
+  const zoomCount = Math.min(15, Math.max(1, candles.length))
   const zoomStart = candles.length > 0
     ? ((candles.length - zoomCount) / candles.length) * 100
     : 0

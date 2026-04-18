@@ -16,7 +16,7 @@ type ConnState = 'connecting' | 'open' | 'closed'
 const WINDOW_SIZE = 500
 const PROFILE_WIDTH = 80
 const FOOTPRINT_HEIGHT = 680
-const VISIBLE_CANDLES = 25
+const VISIBLE_CANDLES = 15
 
 export default function StrategySymbolPage() {
   const { symbol: rawSymbol } = useParams<{ symbol: string }>()
