@@ -39,11 +39,10 @@ def _top_level_imports(py_path: Path) -> set[str]:
                     names.add(alias.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom):
             # from X.Y.Z import ... -> track X (unless X is strategy_api, track full X.Y.Z)
-            if node.module:
-                if node.module.startswith("strategy_api"):
-                    names.add(node.module)
-                else:
-                    names.add(node.module.split(".")[0])
+            if node.module and node.module.startswith("strategy_api"):
+                names.add(node.module)
+            elif node.module:
+                names.add(node.module.split(".")[0])
     return names
 
 
@@ -80,9 +79,9 @@ class TestImportBoundaries:
             imports = _top_level_imports(py)
             for name in imports:
                 if name.startswith("strategy_api"):
-                    assert name.startswith(
-                        ("strategy_api.domain", "strategy_api.ports")
-                    ), f"{py} imports {name} — application must only depend on domain + ports"
+                    assert name.startswith(("strategy_api.domain", "strategy_api.ports")), (
+                        f"{py} imports {name} — application must only depend on domain + ports"
+                    )
 
 
 def _is_stdlib(module_name: str) -> bool:
