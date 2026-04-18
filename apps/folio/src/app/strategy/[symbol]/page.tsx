@@ -16,6 +16,7 @@ type ConnState = 'connecting' | 'open' | 'closed'
 const WINDOW_SIZE = 500
 const PROFILE_WIDTH = 80
 const FOOTPRINT_HEIGHT = 480
+const VISIBLE_CANDLES = 25
 
 export default function StrategySymbolPage() {
   const { symbol: rawSymbol } = useParams<{ symbol: string }>()
@@ -58,7 +59,14 @@ export default function StrategySymbolPage() {
     }
   }, [symbol, interval])
 
-  const priceRange = useMemo(() => computePriceRange(candles), [candles])
+  // Compute range from the visible-window slice so the yAxis tracks what's
+  // on screen (default zoom is the last VISIBLE_CANDLES). Without this the
+  // yAxis would span the full 500-candle buffer and cells would be squished
+  // vertically below the text-visibility threshold.
+  const priceRange = useMemo(
+    () => computePriceRange(candles.slice(-VISIBLE_CANDLES)),
+    [candles],
+  )
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
