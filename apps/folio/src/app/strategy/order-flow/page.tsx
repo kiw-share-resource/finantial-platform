@@ -1,0 +1,299 @@
+import Link from 'next/link'
+
+const SECTION_STYLE: React.CSSProperties = {
+  border: '1px solid #2a2a2a',
+  borderRadius: 6,
+  padding: 16,
+  marginBottom: 12,
+  background: '#0f0f0f',
+}
+
+const HEADING: React.CSSProperties = { fontSize: 15, margin: '0 0 8px', color: '#eee' }
+const SUB: React.CSSProperties = { fontSize: 12, color: 'var(--text-muted, #8a8276)', marginTop: 6, lineHeight: 1.6 }
+const TAG: React.CSSProperties = {
+  display: 'inline-block',
+  fontSize: 9,
+  textTransform: 'uppercase',
+  letterSpacing: 1,
+  padding: '2px 6px',
+  borderRadius: 3,
+  marginRight: 6,
+}
+const GREEN_TAG: React.CSSProperties = { ...TAG, background: '#0e2e26', color: '#4fdb9f' }
+const RED_TAG: React.CSSProperties = { ...TAG, background: '#2e1414', color: '#ff8078' }
+
+interface Indicator {
+  name: string
+  chartElement: string
+  what: string
+  profit: string
+  loss: string
+}
+
+const INDICATORS: Indicator[] = [
+  {
+    name: 'Footprint cells (Bid × Ask)',
+    chartElement: 'Each rectangle inside a candle column — `15 × 24` format shows bid volume on the left, ask volume on the right.',
+    what: 'One cell per price bucket. Left number = volume sold at that price (aggressors hit the bid). Right number = volume bought at that price (aggressors lifted the ask). Green cell when ask > bid (buyers strong), red when bid > ask (sellers strong).',
+    profit:
+      'Cells where ask ≫ bid mark accumulation — support candidates. Cells where bid ≫ ask mark distribution — resistance candidates. Enter in the direction of dominance when price retests the level.',
+    loss:
+      'A single imbalanced cell is noise. Trading off one cell without price-structure confirmation loses often. Single imbalances can also be stop-runs that immediately reverse.',
+  },
+  {
+    name: 'High Volume Node (HVN)',
+    chartElement: 'The black-outlined cell inside a candle — the price bucket with the most total volume that minute.',
+    what: 'Marks the price level where the most trades happened in that interval. Represents where participants were most willing to transact.',
+    profit:
+      'HVNs act as magnets — price tends to return to them. When HVNs align across adjacent candles at the same price, they form strong support/resistance zones. Fade moves away from aligned HVNs; buy/sell bounces at them.',
+    loss:
+      'A standalone HVN can be a liquidity-grab followed by a reversal — institutions dumping into retail bids. Avoid trading a single HVN without adjacent-candle alignment or other confluence.',
+  },
+  {
+    name: 'Stacked imbalance (bright cells)',
+    chartElement: 'Cells rendered in bright green (`#4fdb9f`) or bright red (`#ff8078`) at 90% opacity, when one side is ≥ 3× the other.',
+    what: 'When one side of the order flow dominates a cell by 3:1 or more, the cell highlights. 3+ stacked imbalance cells in a row = one side in total control.',
+    profit:
+      'Early trend initiation — stacked bright-green cells at the start of an up-move confirm aggressive buyer control. Enter with the trend before it extends. Also strong reversal confirmation when stacks appear near a major level.',
+    loss:
+      'Stacked imbalances at trend extremes can be exhaustion — the last aggressive buyers/sellers getting trapped before a reversal. Buying a stacked-green setup at resistance often ends with the move failing immediately.',
+  },
+  {
+    name: 'Volume Profile (left column)',
+    chartElement:
+      'Horizontal bars on the left — green (ask) on top of red (bid) per price bucket — aggregated across all visible candles. Numbers on the far left show the total volume at each price.',
+    what: 'Sums every cell across the visible window, so you see which prices received the most trade activity across the whole session (not just one candle).',
+    profit:
+      'Longest bar = Point of Control (POC) — the most-traded price. Use POC as a fair-value anchor — price tends to return to it. Regions of short/thin bars = low-volume nodes (LVN); price moves through them fast — set targets past LVNs for quick profits.',
+    loss:
+      'Profile is backward-looking. Volume clusters from yesterday may not hold today if the fundamental regime changed. Buying into a POC during a strong trend reversal = catching a falling knife.',
+  },
+  {
+    name: 'Delta (per candle)',
+    chartElement: 'The colored number directly under each candle column — e.g. `+42` (green) or `-18` (red).',
+    what: 'Sum of ask_vol − bid_vol across every level in that candle. Positive = net buyers dominant that minute. Negative = net sellers dominant.',
+    profit:
+      'Strong positive delta on a green candle confirms the up-move is real (buyers, not just stops hitting). Matching sign = trend is healthy.',
+    loss:
+      'High delta without price movement = absorption — aggressors are getting filled but price isn\'t going anywhere. That\'s the opposite side quietly absorbing all the aggression, and a reversal is often imminent.',
+  },
+  {
+    name: 'Total Volume (per candle)',
+    chartElement: 'The grey number under each candle (below the delta) — total trade volume for that minute.',
+    what: 'Sum of all trades in the candle. Context for how "real" the move was — low volume = noise; high volume = conviction.',
+    profit: 'Breakouts on high volume are more reliable than breakouts on low volume.',
+    loss:
+      'High volume alone isn\'t directional — a huge volume bar with balanced delta tells you there\'s a fight; don\'t assume direction without further confirmation.',
+  },
+  {
+    name: 'Cumulative Delta',
+    chartElement: 'The separate line panel below the footprint — green when rising, red when falling, dashed line at zero.',
+    what: 'Running sum of every candle\'s delta across the session. Tells you which side has been in control cumulatively over time — independent of price.',
+    profit:
+      'Rising cumulative delta during a pullback = buyers absorbing — continuation is likely. Use delta direction to confirm or reject price setups.',
+    loss:
+      'Divergences can persist for a long time before price finally follows. A rising cumulative delta while price falls is a warning of reversal, but can persist for hours and take you out on stop first.',
+  },
+  {
+    name: 'Delta Divergence (bottom panel)',
+    chartElement:
+      'The panel at the very bottom — blue price line on the left axis, green/red cumulative-delta line on the right axis. Watch when the lines trend opposite directions.',
+    what:
+      'Price vs cumulative delta overlaid on one chart. A visual divergence alarm: when price moves up but cumΔ moves down (or vice versa), the move lacks order-flow support.',
+    profit:
+      'Bullish divergence: price making new lows while cumΔ rises = hidden buying; high-probability long at the next support touch. Bearish divergence: price making new highs while cumΔ falls = hidden selling; high-probability short at the next resistance touch.',
+    loss:
+      'News spikes create fake divergences. A vicious news candle can reverse an apparent divergence in seconds, taking out tight stops. Wait for the divergence to resolve at a known level — don\'t trade it in the middle of a range.',
+  },
+]
+
+interface Strategy {
+  title: string
+  summary: string
+  setup: string[]
+  entry: string
+  wins: string
+  loses: string
+}
+
+const STRATEGIES: Strategy[] = [
+  {
+    title: 'Volume Cluster Pullback',
+    summary: 'Use heavy volume zones as support/resistance; enter on pullback.',
+    setup: [
+      'Switch FootprintChart to Volume mode (single-number per cell).',
+      'Identify a cluster of dark/heavy cells at a price (likely an institutional entry area).',
+      'Wait for price to move away by 1–2 candles, then return.',
+    ],
+    entry:
+      'Enter in the direction of the previous trend when price touches the cluster. Up-trend + cluster retest → Long. Down-trend → Short.',
+    wins: 'Institutions defend the level, price bounces, you ride the continuation.',
+    loses:
+      'Price slices through the cluster without reaction → the level has already been consumed. Stop out quickly; don\'t add to a loser.',
+  },
+  {
+    title: 'Stacked-Imbalance Breakout',
+    summary: 'Follow directional control when 3+ adjacent cells show 3:1 imbalance.',
+    setup: [
+      'Watch for bright-green cells stacking vertically at the top of a candle\'s range (or bright-red at the bottom).',
+      'Confirm the imbalance appears AT or BREAKING a known level.',
+    ],
+    entry:
+      'Enter on the close of the candle that completes the stack, in the direction of the dominant side.',
+    wins:
+      'The stack signals one side in total control; the move usually extends for several more candles.',
+    loses:
+      'Stacked imbalances at trend extremes = exhaustion. If the stack appears after a big extended run, it\'s often the last aggressors trapped — fade the trend instead of following it.',
+  },
+  {
+    title: 'Absorption at S/R',
+    summary: 'Bilateral heavy volume at a level — buyers/sellers absorbing opposite aggression.',
+    setup: [
+      'Identify a strong S/R zone (previous HVN, round number, prior day high/low).',
+      'As price approaches, watch the footprint cells at the level.',
+      'Look for unusually heavy volume on BOTH bid and ask simultaneously — the level is absorbing pressure.',
+    ],
+    entry:
+      'Enter in the direction the level should hold (long at support, short at resistance) once absorption is confirmed.',
+    wins:
+      'Absorber exhausts the aggressor; price rejects the level and reverses strongly.',
+    loses:
+      'Absorption fails when the aggressor is deeper than the absorber — level breaks and move accelerates through. Stops must be placed just beyond the level.',
+  },
+  {
+    title: 'Cumulative-Delta Divergence',
+    summary: 'Price makes new extreme, cumΔ does not — reversal setup.',
+    setup: [
+      'Watch the bottom DeltaDivergenceChart panel.',
+      'Price line makes a new high (or low) within a few candles.',
+      'Cumulative-delta line does NOT make the corresponding new high (or low) — divergence confirmed.',
+    ],
+    entry:
+      'Enter in the direction of the divergence (fading the price extreme) at the next touch of a support/resistance level.',
+    wins:
+      'Smart-money positioning opposite retail flow — reversal catches trapped traders and delivers quick PnL.',
+    loses:
+      'Divergences without a structural level are low-probability. Divergences during news spikes are unreliable. Also: delta can diverge for hours — use tight invalidation, not wide stops.',
+  },
+]
+
+export default function OrderFlowGuidePage() {
+  return (
+    <section style={{ maxWidth: 960, margin: '0 auto', padding: '16px 0' }}>
+      <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
+        ← strategy
+      </Link>
+
+      <div style={{ margin: '12px 0 24px' }}>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>
+          Strategy · Order Flow
+        </div>
+        <h1 style={{ fontSize: 26, margin: '4px 0 6px' }}>Order Flow — Guide</h1>
+        <p style={{ fontSize: 14, color: 'var(--text-muted)', maxWidth: 700, lineHeight: 1.6 }}>
+          Everything on the live chart explained: what each indicator is, how it makes money, and how it loses
+          money. Source material from{' '}
+          <a
+            href="https://www.trader-dale.com/beginners-guide-to-order-flow-part-1-what-is-order-flow/"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: '#8ab4f8' }}
+          >
+            Trader Dale — Parts 1–3
+          </a>
+          .
+        </p>
+        <Link
+          href="/strategy/BTCUSDT"
+          style={{
+            display: 'inline-block',
+            marginTop: 10,
+            padding: '6px 12px',
+            border: '1px solid #26a69a',
+            borderRadius: 4,
+            fontSize: 12,
+            color: '#26a69a',
+            textDecoration: 'none',
+          }}
+        >
+          Open live chart →
+        </Link>
+      </div>
+
+      <h2 style={{ fontSize: 18, margin: '24px 0 12px' }}>Indicators on the chart</h2>
+      {INDICATORS.map((ind) => (
+        <div key={ind.name} style={SECTION_STYLE}>
+          <h3 style={HEADING}>{ind.name}</h3>
+          <p style={{ ...SUB, fontStyle: 'italic' }}>{ind.chartElement}</p>
+          <p style={SUB}>{ind.what}</p>
+          <p style={SUB}>
+            <span style={GREEN_TAG}>Profits when</span>
+            {ind.profit}
+          </p>
+          <p style={SUB}>
+            <span style={RED_TAG}>Loses when</span>
+            {ind.loss}
+          </p>
+        </div>
+      ))}
+
+      <h2 style={{ fontSize: 18, margin: '32px 0 12px' }}>Trading strategies</h2>
+      {STRATEGIES.map((s) => (
+        <div key={s.title} style={SECTION_STYLE}>
+          <h3 style={HEADING}>{s.title}</h3>
+          <p style={SUB}>{s.summary}</p>
+          <p style={{ ...SUB, fontWeight: 600, marginTop: 10 }}>Setup</p>
+          <ol style={{ ...SUB, paddingLeft: 20, margin: 0 }}>
+            {s.setup.map((line, i) => (
+              <li key={i} style={{ marginBottom: 4 }}>
+                {line}
+              </li>
+            ))}
+          </ol>
+          <p style={{ ...SUB, fontWeight: 600, marginTop: 10 }}>Entry</p>
+          <p style={SUB}>{s.entry}</p>
+          <p style={SUB}>
+            <span style={GREEN_TAG}>Wins</span>
+            {s.wins}
+          </p>
+          <p style={SUB}>
+            <span style={RED_TAG}>Loses</span>
+            {s.loses}
+          </p>
+        </div>
+      ))}
+
+      <div
+        style={{
+          ...SECTION_STYLE,
+          borderColor: '#3a2a14',
+          background: '#1f1108',
+          marginTop: 32,
+        }}
+      >
+        <h3 style={HEADING}>General principles (don't skip)</h3>
+        <ul style={{ ...SUB, paddingLeft: 20 }}>
+          <li>
+            <strong>Confluence is critical.</strong> Never trade a single indicator. Combine order-flow signals
+            with price structure (support/resistance, broken levels, prior day H/L).
+          </li>
+          <li>
+            <strong>Context matters.</strong> The same pattern means opposite things at support vs resistance, or
+            at trend start vs trend end.
+          </li>
+          <li>
+            <strong>Order flow leads price.</strong> Delta, imbalance, and absorption often show the winning side
+            before the candle closes — use that edge for early entries, but validate.
+          </li>
+          <li>
+            <strong>Absorption beats aggression at levels.</strong> Heavy volume that doesn't move price = a
+            bigger player absorbing. Absorption at a level = reversal probability.
+          </li>
+          <li>
+            <strong>Size your stops, not your conviction.</strong> Even great order-flow setups fail. Position
+            size and stop placement determine survival; indicators only determine edge.
+          </li>
+        </ul>
+      </div>
+    </section>
+  )
+}

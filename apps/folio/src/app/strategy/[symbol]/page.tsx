@@ -106,9 +106,17 @@ export default function StrategySymbolPage() {
 
   return (
     <section style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
-      <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
-        ← strategy
-      </Link>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
+          ← strategy
+        </Link>
+        <Link
+          href="/strategy/order-flow"
+          style={{ fontSize: 12, color: '#8ab4f8', textDecoration: 'none' }}
+        >
+          📖 guide
+        </Link>
+      </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '12px 0 16px' }}>
         <div>
