@@ -25,6 +25,9 @@ services:
       - "8001:8000"
     environment:
       PYTHONUNBUFFERED: "1"
+      EXCHANGE: "binance"
+      STRATEGY_SYMBOLS: "BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT"
+      BINANCE_BACKFILL_HOURS: "1"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
