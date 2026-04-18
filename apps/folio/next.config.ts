@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
+const STRATEGY_API_URL = process.env.STRATEGY_API_URL ?? "http://localhost:8000";
+
 const nextConfig: NextConfig = {
+  async rewrites() {
+    return [
+      {
+        source: "/api/strategy/:path*",
+        destination: `${STRATEGY_API_URL}/:path*`,
+      },
+    ];
+  },
   async redirects() {
     return [
       // Folio UI routes — moved under /folio/*
