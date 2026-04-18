@@ -72,6 +72,7 @@ model Account {
   creditLimit  Float?
   dueDate      DateTime?
   minPayment   Float?
+  initialSetupAt DateTime?
   lastUpdated  DateTime  @default(now())
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -79,6 +80,7 @@ model Account {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform     Platform     @relation(fields: [platformId], references: [id])
   transactions Transaction[]
+  holdings     Holding[]
 }
 
 model Transaction {
@@ -119,6 +121,7 @@ model Holding {
   id          String   @id @default(cuid())
   userId      String
   platformId  String
+  accountId   String?
   assetSymbol String
   assetName   String
   quantity    Float
@@ -130,10 +133,12 @@ model Holding {
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform Platform @relation(fields: [platformId], references: [id])
+  account  Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
   asset    Asset?   @relation(fields: [assetSymbol], references: [symbol])
 
   @@unique([userId, platformId, assetSymbol])
   @@index([userId])
+  @@index([accountId])
 }
 
 model PriceHistory {

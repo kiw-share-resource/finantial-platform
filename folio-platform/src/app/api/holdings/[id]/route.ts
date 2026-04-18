@@ -24,18 +24,56 @@ export async function PATCH(
   }
 
   const body = await request.json()
-  const { quantity, costBasis } = body
+  const { quantity, costBasis, assetName, assetSymbol } = body
 
-  const holding = await db.holding.update({
-    where: { id },
-    data: {
-      ...(quantity !== undefined && { quantity }),
-      ...(costBasis !== undefined && { costBasis }),
-    },
-    include: { platform: true },
-  })
+  try {
+    // If symbol is changing, ensure the target Asset exists and check for conflict
+    // on (userId, platformId, assetSymbol) unique constraint.
+    if (assetSymbol && assetSymbol !== existing.assetSymbol) {
+      const conflict = await db.holding.findFirst({
+        where: {
+          userId: session.user.id,
+          platformId: existing.platformId,
+          assetSymbol,
+          NOT: { id },
+        },
+        select: { id: true },
+      })
+      if (conflict) {
+        return NextResponse.json(
+          { error: `A holding with symbol ${assetSymbol} already exists on this platform` },
+          { status: 409 }
+        )
+      }
+      await db.asset.upsert({
+        where: { symbol: assetSymbol },
+        update: {},
+        create: {
+          symbol: assetSymbol,
+          name: assetName ?? existing.assetName,
+          type: existing.assetType,
+          currency: existing.currency,
+        },
+      })
+    }
 
-  return NextResponse.json(holding)
+    const holding = await db.holding.update({
+      where: { id },
+      data: {
+        ...(quantity !== undefined && { quantity }),
+        ...(costBasis !== undefined && { costBasis }),
+        ...(assetName !== undefined && { assetName }),
+        ...(assetSymbol !== undefined && { assetSymbol }),
+      },
+      include: { platform: true },
+    })
+
+    return NextResponse.json(holding)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update holding'
+    console.error('[PATCH /api/holdings/:id]', error)
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
 }
 
 export async function DELETE(

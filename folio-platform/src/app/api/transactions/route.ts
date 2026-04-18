@@ -16,24 +16,42 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const accountId = searchParams.get('accountId')
 
-  if (!accountId) {
-    return NextResponse.json({ error: 'Missing required query param: accountId' }, { status: 400 })
+  // Per-account: require ownership check, cap at 50 recent.
+  if (accountId) {
+    const account = await db.account.findUnique({
+      where: { id: accountId },
+      select: { userId: true },
+    })
+
+    if (!account || account.userId !== session.user.id) {
+      return NextResponse.json({ error: 'Account not found' }, { status: 404 })
+    }
+
+    const transactions = await db.transaction.findMany({
+      where: { accountId },
+      orderBy: { date: 'desc' },
+      take: 50,
+    })
+
+    return NextResponse.json(transactions)
   }
 
-  // Verify account ownership
-  const account = await db.account.findUnique({
-    where: { id: accountId },
-    select: { userId: true },
-  })
-
-  if (!account || account.userId !== session.user.id) {
-    return NextResponse.json({ error: 'Account not found' }, { status: 404 })
-  }
-
+  // No accountId: return all transactions across the user's accounts with
+  // account + platform context attached so dashboard widgets can filter/group.
   const transactions = await db.transaction.findMany({
-    where: { accountId },
+    where: { account: { userId: session.user.id } },
     orderBy: { date: 'desc' },
-    take: 50,
+    include: {
+      account: {
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          currency: true,
+          platform: { select: { id: true, name: true, brandColor: true, type: true } },
+        },
+      },
+    },
   })
 
   return NextResponse.json(transactions)

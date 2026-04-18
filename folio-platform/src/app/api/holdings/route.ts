@@ -30,10 +30,12 @@ export async function POST(request: NextRequest) {
   const body = await request.json()
   const {
     platformId,
+    accountId,
     holdings,
     cashBalances,
   }: {
     platformId: string
+    accountId?: string
     holdings: ExtractedHolding[]
     cashBalances: ExtractedCash[]
   } = body
@@ -45,8 +47,22 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  if (accountId) {
+    const owned = await db.account.findFirst({
+      where: { id: accountId, userId: session.user.id, platformId },
+      select: { id: true },
+    })
+    if (!owned) {
+      return NextResponse.json(
+        { error: 'accountId does not match platform or user' },
+        { status: 400 }
+      )
+    }
+  }
+
   const upsertedHoldings = []
 
+  try {
   // Process each holding: upsert Asset then upsert Holding
   for (const h of holdings ?? []) {
     // Upsert Asset by symbol
@@ -76,10 +92,12 @@ export async function POST(request: NextRequest) {
         assetName: h.assetName,
         assetType: h.assetType,
         currency: h.currency,
+        ...(accountId && { accountId }),
       },
       create: {
         userId: session.user.id,
         platformId,
+        ...(accountId && { accountId }),
         assetSymbol: h.ticker,
         assetName: h.assetName,
         quantity: h.quantity,
@@ -129,4 +147,9 @@ export async function POST(request: NextRequest) {
     { holdings: upsertedHoldings, count: upsertedHoldings.length },
     { status: 201 }
   )
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to save holdings'
+    console.error('[POST /api/holdings]', error)
+    return NextResponse.json({ error: message }, { status: 500 })
+  }
 }
