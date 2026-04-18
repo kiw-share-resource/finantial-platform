@@ -112,9 +112,12 @@ export default function StrategySymbolPage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '12px 0 16px' }}>
         <div>
-          <h1 style={{ fontSize: 24, margin: 0 }}>{symbol}</h1>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>
+            Strategy · Order Flow
+          </div>
+          <h1 style={{ fontSize: 24, margin: '2px 0 0' }}>{symbol}</h1>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            order flow · {candles.length} candles · {headerStatus}
+            {candles.length} candles · {headerStatus}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
