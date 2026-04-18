@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect } from 'vitest'
 import { buildCumulativeDeltaOption } from '@/components/strategy/CumulativeDeltaChart'
 import { makeCandle } from './fixtures'
