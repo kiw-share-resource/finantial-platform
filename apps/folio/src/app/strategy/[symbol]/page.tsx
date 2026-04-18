@@ -9,9 +9,17 @@ import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
 import { DeltaDivergenceChart } from '@/components/strategy/DeltaDivergenceChart'
 import { computePriceRange } from '@/components/strategy/priceRange'
+import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
 
-type Interval = '1m' | '5m' | '15m'
+type Interval = '1m' | '5m' | '15m' | '30m'
+
+const INTERVAL_MINUTES: Record<Interval, number> = {
+  '1m': 1,
+  '5m': 5,
+  '15m': 15,
+  '30m': 30,
+}
 type ConnState = 'connecting' | 'open' | 'closed'
 
 const WINDOW_SIZE = 500
@@ -51,7 +59,9 @@ export default function StrategySymbolPage() {
   useEffect(() => {
     const base = process.env.NEXT_PUBLIC_STRATEGY_WS_URL ??
       `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/strategy`
-    const url = `${base}/ws/candles/${symbol}?interval=${interval}`
+    // Backend only emits 1m candles — larger intervals (5m/15m/30m) are
+    // aggregated client-side from the 1m stream.
+    const url = `${base}/ws/candles/${symbol}?interval=1m`
     let cancelled = false
     setCandles([])
     setConn('connecting')
@@ -75,7 +85,13 @@ export default function StrategySymbolPage() {
       ws.close()
       wsRef.current = null
     }
-  }, [symbol, interval])
+  }, [symbol])
+
+  // Re-aggregate the 1m buffer into the selected interval.
+  const displayCandles = useMemo(
+    () => aggregateByInterval(candles, INTERVAL_MINUTES[interval]),
+    [candles, interval],
+  )
 
   // yAxis range tracks the visible zoom window. When user drags the
   // slider, the debounced zoom state updates, and priceRange recomputes
@@ -83,20 +99,20 @@ export default function StrategySymbolPage() {
   // refits the yAxis to whatever prices traded in that slice.
   const priceRange = useMemo(() => {
     let slice: FPCandle[]
-    if (zoom && candles.length > 0) {
-      const lo = Math.max(0, Math.floor((candles.length * zoom.start) / 100))
-      const hi = Math.min(candles.length, Math.ceil((candles.length * zoom.end) / 100))
-      slice = candles.slice(lo, hi)
+    if (zoom && displayCandles.length > 0) {
+      const lo = Math.max(0, Math.floor((displayCandles.length * zoom.start) / 100))
+      const hi = Math.min(displayCandles.length, Math.ceil((displayCandles.length * zoom.end) / 100))
+      slice = displayCandles.slice(lo, hi)
     } else {
-      slice = candles.slice(-VISIBLE_CANDLES)
+      slice = displayCandles.slice(-VISIBLE_CANDLES)
     }
-    const raw = computePriceRange(slice.length > 0 ? slice : candles.slice(-VISIBLE_CANDLES))
+    const raw = computePriceRange(slice.length > 0 ? slice : displayCandles.slice(-VISIBLE_CANDLES))
     const bucket = 10
     return {
       priceMin: Math.floor(raw.priceMin / bucket) * bucket,
       priceMax: Math.ceil(raw.priceMax / bucket) * bucket,
     }
-  }, [candles, zoom])
+  }, [displayCandles, zoom])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
@@ -125,7 +141,7 @@ export default function StrategySymbolPage() {
           </div>
           <h1 style={{ fontSize: 24, margin: '2px 0 0' }}>{symbol}</h1>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            {candles.length} candles · {headerStatus}
+            {displayCandles.length} {interval} candles · {headerStatus}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
@@ -149,21 +165,18 @@ export default function StrategySymbolPage() {
             ))}
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
-            {(['1m', '5m', '15m'] as Interval[]).map((v) => (
+            {(['1m', '5m', '15m', '30m'] as Interval[]).map((v) => (
               <button
                 key={v}
-                disabled={v !== '1m'}
-                onClick={() => v === '1m' && setInterval_(v)}
-                title={v === '1m' ? '' : 'coming in Phase 4b'}
+                onClick={() => setInterval_(v)}
                 style={{
                   border: 'none',
                   borderRadius: 4,
                   padding: '4px 10px',
-                  cursor: v === '1m' ? 'pointer' : 'not-allowed',
+                  cursor: 'pointer',
                   fontSize: 12,
                   background: interval === v ? 'var(--accent, #26a69a)' : 'var(--surface-2, #2a2a2a)',
                   color: interval === v ? '#fff' : 'var(--text-muted, #888)',
-                  opacity: v === '1m' ? 1 : 0.5,
                 }}
               >
                 {v}
@@ -208,7 +221,7 @@ export default function StrategySymbolPage() {
             <div style={{ display: 'flex', gap: 0 }}>
               <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
                 <VolumeProfileChart
-                  candles={candles}
+                  candles={displayCandles}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
                   width={PROFILE_WIDTH}
@@ -217,7 +230,7 @@ export default function StrategySymbolPage() {
               </div>
               <div style={{ flexGrow: 1, minWidth: 0 }}>
                 <FootprintChart
-                  candles={candles}
+                  candles={displayCandles}
                   mode={mode}
                   height={FOOTPRINT_HEIGHT}
                   priceMin={priceRange.priceMin}
@@ -237,7 +250,7 @@ export default function StrategySymbolPage() {
                 background: '#0f0f0f',
               }}
             >
-              <DeltaRow candles={candles} groupId={groupId} />
+              <DeltaRow candles={displayCandles} groupId={groupId} />
             </div>
           </div>
           <div
@@ -248,7 +261,7 @@ export default function StrategySymbolPage() {
               overflow: 'hidden',
             }}
           >
-            <CumulativeDeltaChart candles={candles} groupId={groupId} />
+            <CumulativeDeltaChart candles={displayCandles} groupId={groupId} />
           </div>
           <div
             style={{
@@ -258,7 +271,7 @@ export default function StrategySymbolPage() {
               overflow: 'hidden',
             }}
           >
-            <DeltaDivergenceChart candles={candles} groupId={groupId} />
+            <DeltaDivergenceChart candles={displayCandles} groupId={groupId} />
           </div>
         </div>
       )}
