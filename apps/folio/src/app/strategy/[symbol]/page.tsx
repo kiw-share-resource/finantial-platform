@@ -135,13 +135,15 @@ export default function StrategySymbolPage() {
     } else {
       slice = displayCandles.slice(-VISIBLE_CANDLES)
     }
-    const raw = computePriceRange(slice.length > 0 ? slice : displayCandles.slice(-VISIBLE_CANDLES))
-    const bucket = 10
+    const raw = computePriceRange(
+      slice.length > 0 ? slice : displayCandles.slice(-VISIBLE_CANDLES),
+      { minPad: bucketSize },
+    )
     return {
-      priceMin: Math.floor(raw.priceMin / bucket) * bucket,
-      priceMax: Math.ceil(raw.priceMax / bucket) * bucket,
+      priceMin: Math.floor(raw.priceMin / bucketSize) * bucketSize,
+      priceMax: Math.ceil(raw.priceMax / bucketSize) * bucketSize,
     }
-  }, [displayCandles, zoom])
+  }, [displayCandles, zoom, bucketSize])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
