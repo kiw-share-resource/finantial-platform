@@ -57,19 +57,9 @@ export default function StrategySymbolPage() {
     availableSymbols !== null &&
     availableSymbols.length > 0 &&
     !availableSymbols.includes(symbol)
-  const defaultBucketSize = Number(
+  const bucketSize = Number(
     symbolConfigs?.find((c) => c.symbol === symbol)?.bucket_size ?? 10,
   )
-  const [bucketInput, setBucketInput] = useState<string>('10')
-  useEffect(() => {
-    // Reset input whenever the symbol's computed default changes.
-    if (Number.isFinite(defaultBucketSize) && defaultBucketSize > 0) {
-      setBucketInput(String(defaultBucketSize))
-    }
-  }, [defaultBucketSize])
-  const parsedBucket = Number(bucketInput)
-  const bucketSize =
-    Number.isFinite(parsedBucket) && parsedBucket > 0 ? parsedBucket : defaultBucketSize
 
   const [interval, setInterval_] = useState<Interval>('1m')
   const [mode, setMode] = useState<FootprintMode>('bidAsk')
@@ -223,26 +213,6 @@ export default function StrategySymbolPage() {
               onChange={(s) => router.push(`/strategy/${s}`)}
             />
           )}
-          <label
-            style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              fontSize: 11, color: 'var(--text-muted)',
-            }}
-          >
-            Bucket
-            <input
-              type="number"
-              step="any"
-              min={0}
-              value={bucketInput}
-              onChange={(e) => setBucketInput(e.target.value)}
-              style={{
-                width: 64, padding: '3px 6px', borderRadius: 4,
-                border: '1px solid var(--border)', background: 'var(--surface-2, #2a2a2a)',
-                color: 'var(--text)', fontSize: 12,
-              }}
-            />
-          </label>
           <div style={{ display: 'flex', gap: 6 }}>
             {(['bidAsk', 'volume'] as FootprintMode[]).map((m) => (
               <button
