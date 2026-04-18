@@ -16,7 +16,7 @@ const RED = '#ef5350'
 
 export function buildDeltaRowOption(candles: FPCandle[]): Record<string, unknown> {
   const times = candles.map((c) => c.open_time)
-  const zoomCount = Math.min(80, Math.max(1, candles.length))
+  const zoomCount = Math.min(25, Math.max(1, candles.length))
   const zoomStart = candles.length > 0
     ? ((candles.length - zoomCount) / candles.length) * 100
     : 0

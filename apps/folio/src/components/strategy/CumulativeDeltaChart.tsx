@@ -56,7 +56,7 @@ export function buildCumulativeDeltaOption(
     }
   }
 
-  const zoomCount = Math.min(80, Math.max(1, candles.length))
+  const zoomCount = Math.min(25, Math.max(1, candles.length))
   const zoomStart = candles.length > 0
     ? ((candles.length - zoomCount) / candles.length) * 100
     : 0
