@@ -1,6 +1,6 @@
 """HTTP-level tests for /api/candles.
 
-We manually set `app.state.candle_manager` (rather than going through lifespan)
+We manually set `app.state.symbol_registry` (rather than going through lifespan)
 so tests are fast and deterministic — no background trade-consuming task runs.
 """
 
@@ -15,6 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from strategy_api.adapters.synthetic_trade_generator import SyntheticTradeGenerator
 from strategy_api.api.deps import CandleManager
 from strategy_api.api.main import app
+from strategy_api.api.symbol_registry import SymbolEntry, SymbolRegistry
 from strategy_api.domain.candles import FPCandle, FPLevel
 
 
@@ -38,19 +39,21 @@ def _seed_candles(n: int) -> list[FPCandle]:
     return out
 
 
-def _install_manager_with(candles: list[FPCandle]) -> CandleManager:
+def _install_registry_with(candles: list[FPCandle], symbol: str = "BTCUSDT") -> CandleManager:
     """Create a fresh CandleManager (no background task) and attach to app.state."""
-    gen = SyntheticTradeGenerator("BTCUSDT", tick_interval_s=0.0)
+    gen = SyntheticTradeGenerator(symbol, tick_interval_s=0.0)
     manager = CandleManager(gen, interval_s=60.0, forming_push_interval_s=5.0)
     for c in candles:
         manager._closed.append(c)
-    app.state.candle_manager = manager
+    registry = SymbolRegistry()
+    registry.add(symbol, entry=SymbolEntry(manager=manager, task=None, rest=None))
+    app.state.symbol_registry = registry
     return manager
 
 
 @pytest.mark.asyncio
 async def test_get_candles_returns_seeded_candles() -> None:
-    _install_manager_with(_seed_candles(3))
+    _install_registry_with(_seed_candles(3))
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/api/candles?symbol=BTCUSDT&interval=1m&limit=10")
@@ -65,7 +68,7 @@ async def test_get_candles_returns_seeded_candles() -> None:
 
 @pytest.mark.asyncio
 async def test_get_candles_respects_limit() -> None:
-    _install_manager_with(_seed_candles(10))
+    _install_registry_with(_seed_candles(10))
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/api/candles?symbol=BTCUSDT&interval=1m&limit=3")
@@ -75,7 +78,7 @@ async def test_get_candles_respects_limit() -> None:
 
 @pytest.mark.asyncio
 async def test_get_candles_rejects_unsupported_interval() -> None:
-    _install_manager_with([])
+    _install_registry_with([])
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/api/candles?symbol=BTCUSDT&interval=5m")
@@ -84,7 +87,7 @@ async def test_get_candles_rejects_unsupported_interval() -> None:
 
 @pytest.mark.asyncio
 async def test_get_candles_rejects_limit_above_500() -> None:
-    _install_manager_with([])
+    _install_registry_with([])
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         r = await client.get("/api/candles?symbol=BTCUSDT&interval=1m&limit=501")
@@ -94,14 +97,20 @@ async def test_get_candles_rejects_limit_above_500() -> None:
 from fastapi.testclient import TestClient
 
 
-def test_ws_sends_snapshot_on_connect() -> None:
-    # TestClient triggers lifespan → real CandleManager is created.
-    # We seed _closed inside the context; background task won't fire within
-    # our millisecond test window (interval_s=60, forming_push=5).
+def test_ws_sends_snapshot_on_connect(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # TestClient triggers lifespan → real CandleManager is created under the
+    # synthetic exchange with backfill disabled. We seed _closed inside the
+    # context; background task won't fire within our millisecond test window
+    # (interval_s=60, forming_push=5).
+    monkeypatch.setenv("EXCHANGE", "synthetic")
+    monkeypatch.setenv("STRATEGY_SYMBOLS", "BTCUSDT")
+    monkeypatch.setenv("BINANCE_BACKFILL_HOURS", "0")
     with TestClient(app) as client:
-        app.state.candle_manager._closed.clear()
+        entry = app.state.symbol_registry.get("BTCUSDT")
+        assert entry is not None
+        entry.manager._closed.clear()
         for c in _seed_candles(2):
-            app.state.candle_manager._closed.append(c)
+            entry.manager._closed.append(c)
         with client.websocket_connect("/ws/candles/BTCUSDT?interval=1m") as ws:
             msg = ws.receive_json()
     assert msg["type"] == "snapshot"
@@ -110,7 +119,10 @@ def test_ws_sends_snapshot_on_connect() -> None:
     assert msg["candles"][0]["open"] == "65000"
 
 
-def test_ws_rejects_unsupported_interval() -> None:
+def test_ws_rejects_unsupported_interval(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setenv("EXCHANGE", "synthetic")
+    monkeypatch.setenv("STRATEGY_SYMBOLS", "BTCUSDT")
+    monkeypatch.setenv("BINANCE_BACKFILL_HOURS", "0")
     with TestClient(app) as client, pytest.raises(Exception):
         with client.websocket_connect("/ws/candles/BTCUSDT?interval=5m"):
             pass

@@ -98,9 +98,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry.add(sym, entry=entry)
 
     app.state.symbol_registry = registry
-    # Legacy attribute for any caller that still reads candle_manager — points
-    # at the first symbol's manager. Removed in Task 5 once routes migrate.
-    app.state.candle_manager = entries[0].manager
 
     try:
         yield
