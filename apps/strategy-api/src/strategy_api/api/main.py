@@ -25,7 +25,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from strategy_api.adapters.binance_rest import BinanceRestClient
 from strategy_api.adapters.binance_trade_adapter import BinanceTradeAdapter
 from strategy_api.adapters.synthetic_trade_generator import SyntheticTradeGenerator
-from strategy_api.api.bucket_sizes import DEFAULT_BUCKET_SIZE, resolve_bucket_sizes
+from strategy_api.api.bucket_sizes import (
+    DEFAULT_BUCKET_SIZE,
+    DEFAULT_TICK_MULTIPLIER,
+    resolve_bucket_sizes,
+)
 from strategy_api.api.deps import CandleManager
 from strategy_api.api.routes.candles import router as candles_router
 from strategy_api.api.routes.health import router as health_router
@@ -67,7 +71,7 @@ async def _resolve_bucket_sizes(
     Synthetic exchange / fetch failures fall back to DEFAULT_BUCKET_SIZE for all.
     Multiplier is configurable via BUCKET_TICK_MULTIPLIER (default 100).
     """
-    multiplier = int(env.get("BUCKET_TICK_MULTIPLIER", "100"))
+    multiplier = int(env.get("BUCKET_TICK_MULTIPLIER", str(DEFAULT_TICK_MULTIPLIER)))
     if env.get("EXCHANGE", "binance").lower() != "binance":
         return {sym: DEFAULT_BUCKET_SIZE for sym in symbols}
     rest_url = env.get("BINANCE_REST_URL", "https://fapi.binance.com")
