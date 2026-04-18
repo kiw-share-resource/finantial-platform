@@ -11,6 +11,7 @@ import { ReviewTransactions } from '@/components/upload/review-transactions'
 import { ReviewHoldings } from '@/components/upload/review-holdings'
 import { AccountCharts } from '@/components/accounts/account-charts'
 import { DimeAccountDetail } from '@/components/accounts/dime-account-detail'
+import { TransactionEditForm } from '@/components/accounts/transaction-edit-form'
 
 interface Platform {
   id: string
@@ -232,6 +233,7 @@ export default function AccountDetailPage() {
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([])
   const [activityLoading, setActivityLoading] = useState(false)
   const [taggingTxnId, setTaggingTxnId] = useState<string | null>(null)
+  const [editingTxnId, setEditingTxnId] = useState<string | null>(null)
 
   const TAG_OPTIONS = ['Food', 'Transport', 'Shopping', 'Bills', 'Transfer', 'Salary', 'Entertainment', 'Health', 'Education', 'Other']
 
@@ -242,6 +244,27 @@ export default function AccountDetailPage() {
       body: JSON.stringify({ category }),
     })
     setTaggingTxnId(null)
+    loadAccount()
+  }
+
+  async function handleSaveTxn(txnId: string, patch: { date: string; description: string; amount: number; category: string | null }): Promise<string | null> {
+    const res = await fetch(`/api/transactions/${txnId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      return data.error || `Failed (${res.status})`
+    }
+    setEditingTxnId(null)
+    loadAccount()
+    return null
+  }
+
+  async function handleDeleteTxn(txnId: string) {
+    if (!confirm('Delete this transaction?')) return
+    await fetch(`/api/transactions/${txnId}`, { method: 'DELETE' })
     loadAccount()
   }
 
@@ -682,7 +705,15 @@ export default function AccountDetailPage() {
                   </div>
 
                   {/* Transactions */}
-                  {txns.map((txn, i) => (
+                  {txns.map((txn, i) => editingTxnId === txn.id ? (
+                    <div key={txn.id} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--border)' }}>
+                      <TransactionEditForm
+                        transaction={txn}
+                        onSave={handleSaveTxn}
+                        onCancel={() => setEditingTxnId(null)}
+                      />
+                    </div>
+                  ) : (
                     <div key={txn.id} style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -789,6 +820,18 @@ export default function AccountDetailPage() {
                       <span style={{ fontSize: 13, fontWeight: 500, color: txn.amount >= 0 ? 'var(--positive)' : 'var(--negative)', flexShrink: 0, whiteSpace: 'nowrap' }}>
                         {txn.amount >= 0 ? '+' : ''}{formatThb(txn.amount)}
                       </span>
+
+                      {/* Edit / Remove (vertical stack) */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0, width: 70 }}>
+                        <button
+                          onClick={() => setEditingTxnId(txn.id)}
+                          style={{ fontSize: 10, color: 'var(--text-muted)', background: 'none', border: '1px solid var(--border)', borderRadius: 4, padding: '3px 0', cursor: 'pointer', width: '100%' }}
+                        >Edit</button>
+                        <button
+                          onClick={() => handleDeleteTxn(txn.id)}
+                          style={{ fontSize: 10, color: 'var(--negative)', background: 'none', border: '1px solid var(--border)', borderRadius: 4, padding: '3px 0', cursor: 'pointer', width: '100%' }}
+                        >Remove</button>
+                      </div>
                     </div>
                   ))}
                 </div>

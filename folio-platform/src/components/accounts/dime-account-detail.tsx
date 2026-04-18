@@ -9,6 +9,8 @@ import { ModelSelector } from '@/components/upload/model-selector'
 import { ScanProgress } from '@/components/upload/scan-progress'
 import { ReviewHoldings } from '@/components/upload/review-holdings'
 import { ReviewTransactions } from '@/components/upload/review-transactions'
+import { InitialHoldingRow } from '@/components/accounts/initial-holding-row'
+import { HoldingEditForm } from '@/components/accounts/holding-edit-form'
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false })
 
@@ -16,6 +18,7 @@ interface Platform { id: string; name: string; type: string; brandColor: string 
 interface Account {
   id: string; name: string; balance: number; type: string; currency: string
   initialBalance: number | null; subBalances: Record<string, number> | null
+  initialSetupAt: string | null
   lastUpdated: string | null; platform: Platform
 }
 interface Holding {
@@ -107,40 +110,80 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
   // Sub-balances stored in account JSON
   const subBalances = (account.subBalances || {}) as Record<string, number>
 
-  // Initial mode: still setting up if ANY balance is not set (Save, USD, or FCD)
+  // Initial mode persists until the user explicitly confirms — setting balances
+  // alone does not auto-exit. `saveNotSet` is still used per-row to decide
+  // whether to show the "Set Initial" button on the Save card.
   const saveNotSet = account.initialBalance === null || account.initialBalance === 0
-  const isInitialMode = saveNotSet || !subBalances.usd || !subBalances.fcd
+  const isInitialMode = !account.initialSetupAt
 
   // Manual stock entry
   const [showAddStock, setShowAddStock] = useState(false)
   const [stockForm, setStockForm] = useState({ ticker: '', name: '', quantity: '', costBasis: '', currency: 'USD', assetType: 'stock' })
   const [addingStock, setAddingStock] = useState(false)
+  const [stockError, setStockError] = useState('')
+  const [editingStockId, setEditingStockId] = useState<string | null>(null)
+  async function handleSaveHoldingEdit(id: string, patch: { quantity: number; costBasis: number; assetName: string; assetSymbol: string }): Promise<string | null> {
+    const res = await fetch(`/api/holdings/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      return data.error || `Failed (${res.status})`
+    }
+    reloadHoldings()
+    onReload()
+    return null
+  }
+
+  async function handleDeleteHolding(id: string) {
+    if (!confirm('Remove this stock?')) return
+    await fetch(`/api/holdings/${id}`, { method: 'DELETE' })
+    reloadHoldings()
+    onReload()
+  }
 
   async function handleAddStockManual() {
     if (!stockForm.ticker || !stockForm.quantity || !stockForm.costBasis) return
     setAddingStock(true)
-    await fetch('/api/holdings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        platformId: account.platform.id,
-        holdings: [{
-          assetName: stockForm.name || stockForm.ticker,
-          ticker: stockForm.ticker.toUpperCase(),
-          quantity: parseFloat(stockForm.quantity),
-          costBasis: parseFloat(stockForm.costBasis),
-          currentValue: parseFloat(stockForm.costBasis),
-          currency: stockForm.currency,
-          assetType: stockForm.assetType,
-          unrealizedPnL: 0,
-        }],
-        cashBalances: [],
-      }),
-    })
+    setStockError('')
+    try {
+      const res = await fetch('/api/holdings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          platformId: account.platform.id,
+          accountId: account.id,
+          holdings: [{
+            assetName: stockForm.name || stockForm.ticker,
+            ticker: stockForm.ticker.toUpperCase(),
+            quantity: parseFloat(stockForm.quantity),
+            costBasis: parseFloat(stockForm.costBasis),
+            currentValue: parseFloat(stockForm.costBasis),
+            currency: stockForm.currency,
+            assetType: stockForm.assetType,
+            unrealizedPnL: 0,
+          }],
+          cashBalances: [],
+        }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setStockError(data.error || `Failed (${res.status})`)
+        setAddingStock(false)
+        return
+      }
+    } catch (e) {
+      setStockError(e instanceof Error ? e.message : 'Network error')
+      setAddingStock(false)
+      return
+    }
     setAddingStock(false)
     setStockForm({ ticker: '', name: '', quantity: '', costBasis: '', currency: 'USD', assetType: 'stock' })
     setShowAddStock(false)
     reloadHoldings()
+    onReload()
   }
 
   // Inline balance editing
@@ -215,7 +258,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
     await fetch('/api/holdings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ platformId: account.platform.id, holdings: h, cashBalances: cash }),
+      body: JSON.stringify({ platformId: account.platform.id, accountId: account.id, holdings: h, cashBalances: cash }),
     })
     resetUpload(); onReload(); reloadHoldings()
   }
@@ -243,6 +286,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           platformId: account.platform.id,
+          accountId: account.id,
           holdings: scanResult.holdings,
           cashBalances: [],
         }),
@@ -359,36 +403,6 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
       {/* ══════════ OVERVIEW ══════════ */}
       {section === 'overview' && (
         <>
-          {/* Setup Guide — shown when account is fresh */}
-          {holdings.length === 0 && (account.initialBalance === null || account.initialBalance === 0) && !loadingHoldings && (
-            <div className="card" style={{ padding: 20, borderLeft: '3px solid var(--warning)' }}>
-              <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', margin: '0 0 8px' }}>Getting Started</p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>1</div>
-                  <div>
-                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Set initial balances</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Click "Set Initial" on Dime! Save, USD, FCD below to enter your current balance</p>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>2</div>
-                  <div>
-                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Add stocks via order screenshots</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Go to Upload → Stock Orders → capture your buy/sell order confirmations</p>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                  <div style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--section-bg)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--text-muted)', flexShrink: 0, fontWeight: 600 }}>3</div>
-                  <div>
-                    <p style={{ fontSize: 12, color: 'var(--text)', margin: 0, fontWeight: 500 }}>Keep uploading</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '2px 0 0' }}>Capture deposits, withdrawals, and new orders to keep everything up to date</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Cash Balances — vertical cards with edit button */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {[
@@ -631,9 +645,13 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                       </div>
                     </div>
 
+                    {stockError && (
+                      <p style={{ fontSize: 11, color: 'var(--negative)', margin: 0 }}>{stockError}</p>
+                    )}
+
                     {/* Actions */}
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-                      <button onClick={() => setShowAddStock(false)} style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
+                      <button onClick={() => { setShowAddStock(false); setStockError('') }} style={{ fontSize: 12, color: 'var(--text-muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
                       <button
                         onClick={handleAddStockManual}
                         disabled={!stockForm.ticker || !stockForm.quantity || !stockForm.costBasis || addingStock}
@@ -650,57 +668,49 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                 {holdings.length > 0 && (
                   <div style={{ marginTop: showAddStock ? 14 : 10 }}>
                     {holdings.map((h, i) => (
-                      <div key={h.id} style={{ display: 'flex', alignItems: 'center', padding: '8px 0', borderTop: i > 0 ? '1px solid var(--border)' : 'none', gap: 10 }}>
-                        <div style={{ flex: 1 }}>
-                          <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</span>
-                          <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 8 }}>{h.quantity} shares · {h.currency}</span>
-                        </div>
-                        <span style={{ fontSize: 12, color: 'var(--text)' }}>{formatCurrency(h.costBasis, h.currency)}</span>
-                      </div>
+                      <InitialHoldingRow
+                        key={h.id}
+                        holding={h}
+                        isFirst={i === 0}
+                        onSave={handleSaveHoldingEdit}
+                        onDelete={handleDeleteHolding}
+                      />
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Confirm Initial Setup — only when all 3 are set */}
+              {/* Confirm Initial Setup — button always shown, disabled until all 3 balances set */}
               {(() => {
-                const allSet = !saveNotSet && subBalances.usd && subBalances.fcd
+                const allSet = !saveNotSet && !!subBalances.usd && !!subBalances.fcd
+                const missing = [
+                  saveNotSet && 'Dime! Save',
+                  !subBalances.usd && 'Dime! USD',
+                  !subBalances.fcd && 'Dime! FCD',
+                ].filter(Boolean).join(', ')
                 return (
                   <div className="card" style={{ padding: 16, textAlign: 'center', borderLeft: `3px solid ${allSet ? 'var(--positive)' : 'var(--border)'}` }}>
-                    {!allSet ? (
-                      <>
-                        <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>
-                          Set initial balance for {[
-                            saveNotSet && 'Dime! Save',
-                            !subBalances.usd && 'Dime! USD',
-                            !subBalances.fcd && 'Dime! FCD',
-                          ].filter(Boolean).join(', ')} to continue
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 8px' }}>
-                          All balances set. Confirm to lock initial values.
-                        </p>
-                        <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-                          After confirming, everything updates only via transaction screenshots.
-                        </p>
-                        <button
-                          onClick={async () => {
-                            await fetch(`/api/accounts/${account.id}`, {
-                              method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ initialBalance: account.balance || 0.01 }),
-                            })
-                            onReload()
-                          }}
-                          className="pill pill-active"
-                          style={{ border: 'none', cursor: 'pointer', padding: '8px 24px' }}
-                        >
-                          Confirm Initial Setup
-                        </button>
-                      </>
-                    )}
+                    <p style={{ fontSize: 13, color: 'var(--text)', margin: '0 0 6px' }}>
+                      {allSet ? 'All balances set. Confirm to lock initial values.' : `Set initial balance for ${missing} to enable confirm`}
+                    </p>
+                    <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+                      After confirming, everything updates only via transaction screenshots.
+                    </p>
+                    <button
+                      disabled={!allSet}
+                      onClick={async () => {
+                        await fetch(`/api/accounts/${account.id}`, {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ initialSetupAt: new Date().toISOString() }),
+                        })
+                        onReload()
+                      }}
+                      className={allSet ? 'pill pill-active' : 'pill pill-inactive'}
+                      style={{ border: 'none', cursor: allSet ? 'pointer' : 'not-allowed', padding: '8px 24px', opacity: allSet ? 1 : 0.6 }}
+                    >
+                      Confirm Initial Setup
+                    </button>
                   </div>
                 )
               })()}
@@ -735,11 +745,12 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
               <p className="label" style={{ marginBottom: 8 }}>{group.label}</p>
               <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
                 {/* Header */}
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 8, padding: '8px 16px', borderBottom: '1px solid var(--border)' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 8, padding: '8px 16px', borderBottom: '1px solid var(--border)' }}>
                   <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Asset</span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>Cost</span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>Market Value</span>
-                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'right' }}>P&L</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'center' }}>Cost</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'center' }}>Market Value</span>
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', textTransform: 'uppercase', textAlign: 'center' }}>P&L</span>
+                  <span style={{ width: 70 }} />
                 </div>
 
                 {group.items.map((h, i) => {
@@ -749,8 +760,24 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                   const pnlPct = pnl !== null && h.costBasis > 0 ? (pnl / h.costBasis) * 100 : null
                   const avgCost = h.quantity > 0 ? h.costBasis / h.quantity : 0
 
+                  if (editingStockId === h.id) {
+                    return (
+                      <div key={h.id} style={{ padding: '12px 16px', borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                        <HoldingEditForm
+                          holding={h}
+                          onSave={async (id, patch) => {
+                            const err = await handleSaveHoldingEdit(id, patch)
+                            if (!err) setEditingStockId(null)
+                            return err
+                          }}
+                          onCancel={() => setEditingStockId(null)}
+                        />
+                      </div>
+                    )
+                  }
+
                   return (
-                    <div key={h.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 8, padding: '12px 16px', alignItems: 'center', borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                    <div key={h.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 8, padding: '12px 16px', alignItems: 'center', borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
                       {/* Asset info */}
                       <div>
                         <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)' }}>{h.assetSymbol}</div>
@@ -764,12 +791,12 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                       </div>
 
                       {/* Cost basis */}
-                      <div style={{ textAlign: 'right' }}>
+                      <div style={{ textAlign: 'center' }}>
                         <div style={{ fontSize: 12, color: 'var(--text)' }}>{formatCurrency(h.costBasis, h.currency)}</div>
                       </div>
 
                       {/* Market value */}
-                      <div style={{ textAlign: 'right' }}>
+                      <div style={{ textAlign: 'center' }}>
                         {marketValue !== null ? (
                           <div style={{ fontSize: 12, color: 'var(--text)', fontWeight: 500 }}>{formatCurrency(marketValue, h.currency)}</div>
                         ) : (
@@ -778,7 +805,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                       </div>
 
                       {/* P&L */}
-                      <div style={{ textAlign: 'right' }}>
+                      <div style={{ textAlign: 'center' }}>
                         {pnl !== null && pnlPct !== null ? (
                           <>
                             <div style={{ fontSize: 12, fontWeight: 500, color: pnl >= 0 ? 'var(--positive)' : 'var(--negative)' }}>
@@ -792,17 +819,29 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>—</div>
                         )}
                       </div>
+
+                      {/* Actions */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 70 }}>
+                        <button
+                          onClick={() => setEditingStockId(h.id)}
+                          style={{ fontSize: 10, color: 'var(--text-muted)', background: 'none', border: '1px solid var(--border)', borderRadius: 4, padding: '4px 0', cursor: 'pointer', width: '100%' }}
+                        >Edit</button>
+                        <button
+                          onClick={() => handleDeleteHolding(h.id)}
+                          style={{ fontSize: 10, color: 'var(--negative)', background: 'none', border: '1px solid var(--border)', borderRadius: 4, padding: '4px 0', cursor: 'pointer', width: '100%' }}
+                        >Remove</button>
+                      </div>
                     </div>
                   )
                 })}
 
                 {/* Group totals */}
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: 8, padding: '10px 16px', borderTop: '1px solid var(--border)', background: 'var(--section-bg)' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr auto', gap: 8, padding: '10px 16px', borderTop: '1px solid var(--border)', background: 'var(--section-bg)' }}>
                   <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)' }}>Total</span>
-                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)', textAlign: 'right' }}>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)', textAlign: 'center' }}>
                     {formatCurrency(group.items.reduce((s, h) => s + h.costBasis, 0), group.cur)}
                   </span>
-                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)', textAlign: 'right' }}>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--text)', textAlign: 'center' }}>
                     {(() => {
                       const total = group.items.reduce((s, h) => {
                         const p = prices[h.assetSymbol]
@@ -811,7 +850,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                       return formatCurrency(total, group.cur)
                     })()}
                   </span>
-                  <span style={{ fontSize: 11, fontWeight: 500, textAlign: 'right', color: (() => {
+                  <span style={{ fontSize: 11, fontWeight: 500, textAlign: 'center', color: (() => {
                     const totalCost = group.items.reduce((s, h) => s + h.costBasis, 0)
                     const totalMarket = group.items.reduce((s, h) => { const p = prices[h.assetSymbol]; return s + (p ? p.price * h.quantity : h.costBasis) }, 0)
                     return totalMarket >= totalCost ? 'var(--positive)' : 'var(--negative)'
@@ -824,6 +863,7 @@ export function DimeAccountDetail({ account, onReload }: DimeAccountDetailProps)
                       return `${pnl >= 0 ? '+' : ''}${pct.toFixed(2)}%`
                     })()}
                   </span>
+                  <span style={{ width: 70 }} />
                 </div>
               </div>
             </div>
