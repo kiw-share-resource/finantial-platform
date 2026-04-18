@@ -14,6 +14,8 @@ export const WIDGET_DEFINITIONS: WidgetDefinition[] = [
   { id: 'spending-heatmap', name: 'Spending Heatmap', description: 'Calendar view of daily expenses', defaultEnabled: false, size: 'full' },
   { id: 'risk-return-scatter', name: 'Risk vs Return', description: 'Scatter plot per asset', defaultEnabled: false, size: 'half' },
   { id: 'recent-transactions', name: 'Recent Transactions', description: 'Last few transactions across accounts', defaultEnabled: true, size: 'full' },
+  { id: 'txn-explorer', name: 'Transactions Explorer', description: 'Filter spending/income by account type and tag', defaultEnabled: true, size: 'full' },
+  { id: 'txn-heatmap', name: 'Transactions Heatmap', description: 'Calendar heatmap with account + tag filters', defaultEnabled: true, size: 'full' },
   { id: 'quick-actions', name: 'Quick Actions', description: 'Upload, add investment, add account', defaultEnabled: true, size: 'full' },
 ]
 

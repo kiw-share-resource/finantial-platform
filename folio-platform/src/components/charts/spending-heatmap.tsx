@@ -18,6 +18,12 @@ interface DayData {
 
 interface Props {
   data: DayData[]
+  cellHeight?: number
+  /**
+   * When true, cells ignore `cellHeight` and become square (aspect-ratio 1:1),
+   * matching the calendar look used on the per-account detail page.
+   */
+  squareCells?: boolean
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -70,7 +76,7 @@ function getCategoryColor(category: string): string {
   return CATEGORY_COLORS[category] ?? CATEGORY_COLORS.Other
 }
 
-export function SpendingHeatmap({ data }: Props) {
+export function SpendingHeatmap({ data, cellHeight = 20, squareCells = false }: Props) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
 
@@ -148,7 +154,7 @@ export function SpendingHeatmap({ data }: Props) {
                       if (day) setSelectedDate(day.date === selectedDate ? null : day.date)
                     }}
                     style={{
-                      height: 20,
+                      ...(squareCells ? { aspectRatio: '1' } : { height: cellHeight }),
                       borderRadius: 3,
                       backgroundColor: day
                         ? getHeatColor(day.amount, maxAmount, isDark)

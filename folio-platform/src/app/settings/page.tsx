@@ -1,9 +1,24 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTheme } from '@/components/theme-provider'
 import { WIDGET_DEFINITIONS, PRESETS } from '@/lib/widgets'
 import type { WidgetConfig } from '@/types'
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 
 type Tab = 'profile' | 'ai-models' | 'widgets' | 'theme'
 
@@ -289,33 +304,133 @@ function AIModelsTab() {
 
 // ---------- Widgets Tab ----------
 
-function WidgetsTab() {
-  const initialEnabled = WIDGET_DEFINITIONS.reduce<Record<string, boolean>>((acc, w) => {
-    acc[w.id] = w.defaultEnabled
-    return acc
-  }, {})
+function SortableWidgetRow({
+  id, name, description, isEnabled, isAlwaysOn, onToggle, isLast,
+}: {
+  id: string
+  name: string
+  description: string
+  isEnabled: boolean
+  isAlwaysOn: boolean
+  onToggle: () => void
+  isLast: boolean
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
 
-  const [enabled, setEnabled] = useState<Record<string, boolean>>(initialEnabled)
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    display: 'flex',
+    alignItems: 'center',
+    padding: '12px 16px',
+    borderBottom: isLast ? 'none' : '1px solid var(--border)',
+    gap: 12,
+    background: isDragging ? 'var(--section-bg)' : 'transparent',
+    zIndex: isDragging ? 10 : 'auto',
+  }
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <span
+        {...attributes}
+        {...listeners}
+        style={{ fontSize: 16, color: 'var(--text-muted)', cursor: 'grab', userSelect: 'none', lineHeight: 1, touchAction: 'none' }}
+      >
+        ⠿
+      </span>
+
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <p style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', margin: 0 }}>{name}</p>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '2px 0 0' }}>{description}</p>
+      </div>
+
+      <button
+        onClick={onToggle}
+        aria-label={`Toggle ${name}`}
+        title={isAlwaysOn ? 'Always on' : undefined}
+        style={{
+          position: 'relative', width: 36, height: 20, borderRadius: 9999, border: 'none',
+          cursor: isAlwaysOn ? 'not-allowed' : 'pointer',
+          backgroundColor: isEnabled ? 'var(--text-subtle)' : 'var(--border)',
+          transition: 'background-color 0.2s ease', padding: 0, flexShrink: 0,
+          opacity: isAlwaysOn ? 0.5 : 1,
+        }}
+      >
+        <span style={{
+          position: 'absolute', top: 2, left: isEnabled ? 18 : 2, width: 16, height: 16,
+          borderRadius: '50%', backgroundColor: 'var(--card)', transition: 'left 0.2s ease',
+        }} />
+      </button>
+    </div>
+  )
+}
+
+function WidgetsTab() {
+  // Load saved config on mount; fall back to defaults. This mirrors the
+  // dashboard so the list order + toggles here reflect what's actually rendered.
+  const [configs, setConfigs] = useState<WidgetConfig[]>(() =>
+    WIDGET_DEFINITIONS.map((w, i) => ({ id: w.id, enabled: w.defaultEnabled, order: i }))
+  )
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
+  useEffect(() => {
+    fetch('/api/widgets')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.widgets && data.widgets.length > 0) {
+          // Merge saved config with WIDGET_DEFINITIONS so newly-added widgets
+          // (defined in code after the last save) appear in the settings list.
+          const savedById = new Map<string, WidgetConfig>(
+            (data.widgets as WidgetConfig[]).map((c) => [c.id, c])
+          )
+          const known = new Set(WIDGET_DEFINITIONS.map((d) => d.id))
+          const merged: WidgetConfig[] = []
+          for (const c of data.widgets as WidgetConfig[]) {
+            if (known.has(c.id)) merged.push({ ...c, order: merged.length })
+          }
+          for (const def of WIDGET_DEFINITIONS) {
+            if (!savedById.has(def.id)) {
+              merged.push({ id: def.id, enabled: def.defaultEnabled, order: merged.length })
+            }
+          }
+          setConfigs(merged)
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  const defMap = new Map(WIDGET_DEFINITIONS.map((w) => [w.id, w]))
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+
+  function toggle(id: string) {
+    const def = defMap.get(id)
+    if (def?.alwaysOn) return
+    setConfigs((prev) => prev.map((c) => (c.id === id ? { ...c, enabled: !c.enabled } : c)))
+  }
+
   function applyPreset(preset: 'minimal' | 'balanced' | 'full') {
     const ids = new Set(PRESETS[preset])
-    const next: Record<string, boolean> = {}
-    WIDGET_DEFINITIONS.forEach((w) => {
-      next[w.id] = ids.has(w.id)
+    setConfigs((prev) => prev.map((c) => ({ ...c, enabled: ids.has(c.id) })))
+  }
+
+  function handleDragEnd(e: DragEndEvent) {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    setConfigs((prev) => {
+      const oldIndex = prev.findIndex((c) => c.id === active.id)
+      const newIndex = prev.findIndex((c) => c.id === over.id)
+      if (oldIndex < 0 || newIndex < 0) return prev
+      const next = arrayMove(prev, oldIndex, newIndex)
+      return next.map((c, i) => ({ ...c, order: i }))
     })
-    setEnabled(next)
   }
 
   async function handleSave() {
     setSaving(true)
     setMessage('')
-    const widgets: WidgetConfig[] = WIDGET_DEFINITIONS.map((w, i) => ({
-      id: w.id,
-      enabled: enabled[w.id] ?? w.defaultEnabled,
-      order: i,
-    }))
+    const widgets = configs.map((c, i) => ({ ...c, order: i }))
     try {
       const res = await fetch('/api/widgets', {
         method: 'PUT',
@@ -333,7 +448,6 @@ function WidgetsTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Presets */}
       <div>
         <p className="label" style={{ marginBottom: 8 }}>Presets</p>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -350,101 +464,27 @@ function WidgetsTab() {
         </div>
       </div>
 
-      {/* Widget list */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        {WIDGET_DEFINITIONS.map((widget, index) => {
-          const isEnabled = enabled[widget.id] ?? widget.defaultEnabled
-          const isAlwaysOn = widget.alwaysOn === true
-          return (
-            <div
-              key={widget.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                padding: '12px 16px',
-                borderBottom:
-                  index < WIDGET_DEFINITIONS.length - 1
-                    ? '1px solid var(--border)'
-                    : 'none',
-                gap: 12,
-              }}
-            >
-              {/* Drag handle (visual only) */}
-              <span
-                style={{
-                  fontSize: 16,
-                  color: 'var(--border)',
-                  cursor: 'grab',
-                  userSelect: 'none',
-                  lineHeight: 1,
-                }}
-              >
-                ⠿
-              </span>
-
-              {/* Name + description */}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 500,
-                    color: 'var(--text)',
-                    margin: 0,
-                  }}
-                >
-                  {widget.name}
-                </p>
-                <p
-                  style={{
-                    fontSize: 12,
-                    color: 'var(--text-muted)',
-                    margin: '2px 0 0',
-                  }}
-                >
-                  {widget.description}
-                </p>
-              </div>
-
-              {/* Toggle */}
-              <button
-                onClick={() => {
-                  if (isAlwaysOn) return
-                  setEnabled((prev) => ({ ...prev, [widget.id]: !prev[widget.id] }))
-                }}
-                aria-label={`Toggle ${widget.name}`}
-                title={isAlwaysOn ? 'Always on' : undefined}
-                style={{
-                  position: 'relative',
-                  width: 36,
-                  height: 20,
-                  borderRadius: 9999,
-                  border: 'none',
-                  cursor: isAlwaysOn ? 'not-allowed' : 'pointer',
-                  backgroundColor: isEnabled
-                    ? 'var(--text-subtle)'
-                    : 'var(--border)',
-                  transition: 'background-color 0.2s ease',
-                  padding: 0,
-                  flexShrink: 0,
-                  opacity: isAlwaysOn ? 0.5 : 1,
-                }}
-              >
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 2,
-                    left: isEnabled ? 18 : 2,
-                    width: 16,
-                    height: 16,
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--card)',
-                    transition: 'left 0.2s ease',
-                  }}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={configs.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+            {configs.map((c, i) => {
+              const def = defMap.get(c.id)
+              if (!def) return null
+              return (
+                <SortableWidgetRow
+                  key={c.id}
+                  id={c.id}
+                  name={def.name}
+                  description={def.description}
+                  isEnabled={c.enabled}
+                  isAlwaysOn={def.alwaysOn === true}
+                  onToggle={() => toggle(c.id)}
+                  isLast={i === configs.length - 1}
                 />
-              </button>
-            </div>
-          )
-        })}
+              )
+            })}
+          </SortableContext>
+        </DndContext>
       </div>
 
       {message && (

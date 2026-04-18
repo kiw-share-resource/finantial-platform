@@ -102,6 +102,7 @@ export default function UploadPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         platformId: selectedAccount.platform.id,
+        accountId: selectedAccount.id,
         holdings,
         cashBalances: cash,
       }),

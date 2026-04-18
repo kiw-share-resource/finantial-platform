@@ -58,6 +58,8 @@ export interface WidgetConfig {
   id: string
   enabled: boolean
   order: number
+  /** User-overridden size. If omitted, the widget uses its WidgetDefinition.size. */
+  size?: 'full' | 'half' | 'inline'
 }
 
 export interface DashboardConfig {

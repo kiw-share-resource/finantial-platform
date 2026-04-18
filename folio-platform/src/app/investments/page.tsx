@@ -50,6 +50,7 @@ export default function InvestmentsPage() {
   const [viewMode, setViewMode] = useState<ViewMode>('asset')
   const [expandedAssets, setExpandedAssets] = useState<Set<string>>(new Set())
   const [updatingPrices, setUpdatingPrices] = useState(false)
+  const [usdToThb, setUsdToThb] = useState<number>(35.0) // fallback
 
   useEffect(() => {
     fetch('/api/holdings')
@@ -59,6 +60,11 @@ export default function InvestmentsPage() {
         setLoading(false)
       })
       .catch(() => setLoading(false))
+
+    fetch('https://api.exchangerate-api.com/v4/latest/USD')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.rates?.THB) setUsdToThb(d.rates.THB) })
+      .catch(() => {})
   }, [])
 
   async function handleUpdatePrices(e: React.MouseEvent) {
@@ -71,17 +77,23 @@ export default function InvestmentsPage() {
     }
   }
 
-  // Compute portfolio totals
-  const totalCost = holdings.reduce((sum, h) => sum + h.costBasis * h.quantity, 0)
-  // Value uses costBasis as proxy (no live price on client)
-  const totalValue = totalCost
+  // costBasis is the TOTAL cost of the position (not per-share), so it is
+  // used directly without multiplying by quantity. Values in non-THB currencies
+  // are converted to THB via the live FX rate.
+  function toThb(amount: number, currency: string): number {
+    if (currency === 'THB') return amount
+    if (currency === 'USD') return amount * usdToThb
+    return amount
+  }
 
-  // Build allocation categories
+  const totalCostThb = holdings.reduce((sum, h) => sum + toThb(h.costBasis, h.currency), 0)
+  const totalValueThb = totalCostThb
+
   const allocationMap = new Map<string, number>()
   for (const h of holdings) {
     const type = h.assetType.toLowerCase()
     const key = ASSET_TYPE_LABELS[type] ?? h.assetType
-    allocationMap.set(key, (allocationMap.get(key) ?? 0) + h.costBasis * h.quantity)
+    allocationMap.set(key, (allocationMap.get(key) ?? 0) + toThb(h.costBasis, h.currency))
   }
 
   const allocationCategories = Array.from(allocationMap.entries()).map(([label, value]) => {
@@ -141,11 +153,10 @@ export default function InvestmentsPage() {
     })
   }
 
-  function pnlPct(costBasis: number, quantity: number, currentValue?: number): number {
-    const cost = costBasis * quantity
-    if (cost === 0) return 0
-    const value = currentValue ?? cost
-    return ((value - cost) / cost) * 100
+  function pnlPct(costBasis: number, currentValue?: number): number {
+    if (costBasis === 0) return 0
+    const value = currentValue ?? costBasis
+    return ((value - costBasis) / costBasis) * 100
   }
 
   if (loading) {
@@ -158,17 +169,20 @@ export default function InvestmentsPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Portfolio Summary */}
+      {/* Portfolio Summary — all totals normalized to THB */}
       <div className="card">
         <PortfolioSummary
-          totalValue={totalValue}
-          totalCost={totalCost}
+          totalValue={totalValueThb}
+          totalCost={totalCostThb}
           dailyChange={0}
         />
         {holdings.length > 0 && (
           <>
             <div className="divider" style={{ margin: '16px 0' }} />
-            <AllocationBar categories={allocationCategories} total={totalValue} />
+            <AllocationBar categories={allocationCategories} total={totalValueThb} />
+            <p style={{ fontSize: 10, color: 'var(--text-muted)', margin: '10px 0 0', textAlign: 'right' }}>
+              USD converted at 1 USD = {usdToThb.toFixed(2)} THB
+            </p>
           </>
         )}
       </div>
@@ -243,14 +257,11 @@ export default function InvestmentsPage() {
             <div>
               {Array.from(assetGroups.values()).map((group, idx) => {
                 const totalQty = group.platforms.reduce((s, h) => s + h.quantity, 0)
-                const totalGroupCost = group.platforms.reduce(
-                  (s, h) => s + h.costBasis * h.quantity,
-                  0
-                )
-                const avgCostBasis = totalQty > 0 ? totalGroupCost / totalQty : 0
+                const totalGroupCost = group.platforms.reduce((s, h) => s + h.costBasis, 0)
+                const totalGroupCostThb = group.platforms.reduce((s, h) => s + toThb(h.costBasis, h.currency), 0)
                 const isMultiPlatform = group.platforms.length > 1
                 const isExpanded = expandedAssets.has(group.symbol)
-                const pnl = pnlPct(avgCostBasis, totalQty)
+                const pnl = pnlPct(totalGroupCost)
                 const pnlPositive = pnl >= 0
                 const isLast = idx === assetGroups.size - 1
 
@@ -297,11 +308,16 @@ export default function InvestmentsPage() {
                         </div>
                       </div>
 
-                      {/* Value + P&L */}
+                      {/* Value + P&L (native currency + THB equivalent when different) */}
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: 14, color: 'var(--text)' }}>
                           {formatCurrency(totalGroupCost, group.currency)}
                         </div>
+                        {group.currency !== 'THB' && (
+                          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                            ≈ {formatCurrency(totalGroupCostThb, 'THB')}
+                          </div>
+                        )}
                         <div
                           style={{
                             fontSize: 12,
@@ -324,8 +340,7 @@ export default function InvestmentsPage() {
                         }}
                       >
                         {group.platforms.map((h) => {
-                          const subValue = h.costBasis * h.quantity
-                          const subPnl = pnlPct(h.costBasis, h.quantity)
+                          const subPnl = pnlPct(h.costBasis)
                           const subPositive = subPnl >= 0
                           return (
                             <div
@@ -347,8 +362,13 @@ export default function InvestmentsPage() {
                               </div>
                               <div style={{ textAlign: 'right' }}>
                                 <div style={{ fontSize: 13, color: 'var(--text)' }}>
-                                  {formatCurrency(subValue, h.currency)}
+                                  {formatCurrency(h.costBasis, h.currency)}
                                 </div>
+                                {h.currency !== 'THB' && (
+                                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                                    ≈ {formatCurrency(toThb(h.costBasis, h.currency), 'THB')}
+                                  </div>
+                                )}
                                 <div
                                   style={{
                                     fontSize: 12,
@@ -376,10 +396,7 @@ export default function InvestmentsPage() {
           {viewMode === 'platform' && (
             <div>
               {Array.from(platformGroups.values()).map((group, idx) => {
-                const platformTotal = group.holdings.reduce(
-                  (s, h) => s + h.costBasis * h.quantity,
-                  0
-                )
+                const platformTotalThb = group.holdings.reduce((s, h) => s + toThb(h.costBasis, h.currency), 0)
                 const isLast = idx === platformGroups.size - 1
 
                 return (
@@ -406,16 +423,13 @@ export default function InvestmentsPage() {
                         {group.platformName}
                       </span>
                       <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                        {group.holdings.length > 0
-                          ? formatCurrency(platformTotal, group.holdings[0].currency)
-                          : '—'}
+                        {group.holdings.length > 0 ? formatCurrency(platformTotalThb, 'THB') : '—'}
                       </span>
                     </div>
 
                     {/* Holdings under this platform */}
                     {group.holdings.map((h, hIdx) => {
-                      const value = h.costBasis * h.quantity
-                      const pnl = pnlPct(h.costBasis, h.quantity)
+                      const pnl = pnlPct(h.costBasis)
                       const pnlPositive = pnl >= 0
                       const isLastHolding = hIdx === group.holdings.length - 1
 
@@ -439,8 +453,13 @@ export default function InvestmentsPage() {
                             </div>
                             <div style={{ textAlign: 'right' }}>
                               <div style={{ fontSize: 14, color: 'var(--text)' }}>
-                                {formatCurrency(value, h.currency)}
+                                {formatCurrency(h.costBasis, h.currency)}
                               </div>
+                              {h.currency !== 'THB' && (
+                                <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+                                  ≈ {formatCurrency(toThb(h.costBasis, h.currency), 'THB')}
+                                </div>
+                              )}
                               <div
                                 style={{
                                   fontSize: 12,
