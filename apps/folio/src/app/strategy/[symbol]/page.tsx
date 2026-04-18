@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { FootprintChart, type FootprintMode } from '@/components/strategy/FootprintChart'
@@ -28,7 +28,24 @@ export default function StrategySymbolPage() {
   const [candles, setCandles] = useState<FPCandle[]>([])
   const [conn, setConn] = useState<ConnState>('connecting')
   const [error, setError] = useState<string | null>(null)
+  const [zoom, setZoom] = useState<{ start: number; end: number } | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
+  const zoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // Debounced zoom handler: fires only after user stops dragging the slider
+  // for ~200ms, avoiding one-setState-per-pixel while a drag is in flight.
+  const handleZoomChange = useCallback((z: { start: number; end: number }) => {
+    if (zoomTimeoutRef.current) clearTimeout(zoomTimeoutRef.current)
+    zoomTimeoutRef.current = setTimeout(() => {
+      setZoom(z)
+    }, 200)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (zoomTimeoutRef.current) clearTimeout(zoomTimeoutRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     const base = process.env.NEXT_PUBLIC_STRATEGY_WS_URL ??
@@ -59,19 +76,26 @@ export default function StrategySymbolPage() {
     }
   }, [symbol, interval])
 
-  // yAxis range is computed from the last VISIBLE_CANDLES slice only.
-  // Full-buffer range made the per-bucket pixel height too small for
-  // text labels to render; a tight slice keeps cells tall enough to
-  // show bid×ask numbers. This depends only on candles (no zoom state),
-  // so no render-storm risk.
+  // yAxis range tracks the visible zoom window. When user drags the
+  // slider, the debounced zoom state updates, and priceRange recomputes
+  // from just the candles in that window — so scrolling through time
+  // refits the yAxis to whatever prices traded in that slice.
   const priceRange = useMemo(() => {
-    const raw = computePriceRange(candles.slice(-VISIBLE_CANDLES))
-    const bucket = 10 // matches FootprintChart & VolumeProfileChart default
+    let slice: FPCandle[]
+    if (zoom && candles.length > 0) {
+      const lo = Math.max(0, Math.floor((candles.length * zoom.start) / 100))
+      const hi = Math.min(candles.length, Math.ceil((candles.length * zoom.end) / 100))
+      slice = candles.slice(lo, hi)
+    } else {
+      slice = candles.slice(-VISIBLE_CANDLES)
+    }
+    const raw = computePriceRange(slice.length > 0 ? slice : candles.slice(-VISIBLE_CANDLES))
+    const bucket = 10
     return {
       priceMin: Math.floor(raw.priceMin / bucket) * bucket,
       priceMax: Math.ceil(raw.priceMax / bucket) * bucket,
     }
-  }, [candles])
+  }, [candles, zoom])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
@@ -187,6 +211,7 @@ export default function StrategySymbolPage() {
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
                   groupId={groupId}
+                  onZoomChange={handleZoomChange}
                 />
               </div>
             </div>
