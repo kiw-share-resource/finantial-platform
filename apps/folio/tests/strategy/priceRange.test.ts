@@ -7,12 +7,20 @@ describe('computePriceRange', () => {
     expect(computePriceRange([])).toEqual({ priceMin: 0, priceMax: 0 })
   })
 
-  it('spans all level prices with a 2% pad', () => {
+  it('spans all level prices with default 15% pad on each side', () => {
     const candles = [makeCandle('t0', { levels: [[100, 1, 1], [200, 1, 1]], low: 100, high: 200 })]
     const out = computePriceRange(candles)
     expect(out.priceMin).toBeLessThan(100)
     expect(out.priceMax).toBeGreaterThan(200)
-    expect(out.priceMax - out.priceMin).toBeCloseTo(100 + 2 * 2, 5)
+    // range 100 + 15 on each side = 130
+    expect(out.priceMax - out.priceMin).toBeCloseTo(130, 5)
+  })
+
+  it('honours a custom padFraction', () => {
+    const candles = [makeCandle('t0', { levels: [[100, 1, 1], [200, 1, 1]], low: 100, high: 200 })]
+    const out = computePriceRange(candles, { padFraction: 0.05 })
+    // range 100 + 5 on each side = 110
+    expect(out.priceMax - out.priceMin).toBeCloseTo(110, 5)
   })
 
   it('uses a minimum pad of 1 when the range is zero', () => {

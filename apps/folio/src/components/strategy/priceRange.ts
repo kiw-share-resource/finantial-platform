@@ -5,7 +5,25 @@ export interface PriceRange {
   priceMax: number
 }
 
-export function computePriceRange(candles: FPCandle[]): PriceRange {
+export interface PriceRangeOptions {
+  /** Fraction of (max-min) to add on each side. Default 0.15 (15%). */
+  padFraction?: number
+  /** Absolute floor for padding. Default 1. */
+  minPad?: number
+}
+
+/**
+ * Compute the price envelope for a set of candles with extra head/foot room
+ * so the chart shows context above and below the traded range. Defaults give
+ * 15% padding each side (or a minimum of `minPad`), which matches the
+ * "recalculate with breathing room" behavior expected for an order-flow chart.
+ */
+export function computePriceRange(
+  candles: FPCandle[],
+  opts: PriceRangeOptions = {},
+): PriceRange {
+  const padFraction = opts.padFraction ?? 0.15
+  const minPad = opts.minPad ?? 1
   if (candles.length === 0) return { priceMin: 0, priceMax: 0 }
   let min = Infinity
   let max = -Infinity
@@ -25,6 +43,6 @@ export function computePriceRange(candles: FPCandle[]): PriceRange {
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
     return { priceMin: 0, priceMax: 0 }
   }
-  const pad = Math.max((max - min) * 0.02, 1)
+  const pad = Math.max((max - min) * padFraction, minPad)
   return { priceMin: min - pad, priceMax: max + pad }
 }
