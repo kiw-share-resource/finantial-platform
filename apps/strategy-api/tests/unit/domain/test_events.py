@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from strategy_api.domain.events import DepthEvent, Snapshot
+from strategy_api.domain.events import DepthEvent, LiquidationEvent, Snapshot, TradeEvent
 from strategy_api.domain.types import Side
 
 
@@ -43,3 +43,31 @@ class TestSnapshot:
         )
         assert s.last_update_id == 100
         assert s.bids == [(Decimal("100"), Decimal("1"))]
+
+
+class TestTradeEvent:
+    def test_construction(self) -> None:
+        t = TradeEvent(
+            timestamp_ns=1,
+            symbol="BTCUSDT",
+            trade_id=42,
+            price=Decimal("100"),
+            quantity=Decimal("1"),
+            is_buyer_maker=True,
+        )
+        assert t.trade_id == 42
+        assert t.is_buyer_maker is True
+
+
+class TestLiquidationEvent:
+    def test_construction(self) -> None:
+        liq = LiquidationEvent(
+            timestamp_ns=1,
+            symbol="BTCUSDT",
+            side=Side.BID,
+            price=Decimal("100"),
+            quantity=Decimal("0.5"),
+            avg_price=Decimal("99.95"),
+            order_status="FILLED",
+        )
+        assert liq.order_status == "FILLED"

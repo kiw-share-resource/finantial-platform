@@ -47,3 +47,18 @@ class TestOrderBook:
         bids, asks = book.depth(levels=10)
         assert len(bids) == 2
         assert len(asks) == 2
+
+
+class TestSpread:
+    def test_spread_on_populated_book(self) -> None:
+        book = OrderBook.from_snapshot(_snap())
+        assert book.spread() == Decimal("1.00")  # 100.00 - 99.00
+
+    def test_spread_on_empty_bids_is_none(self) -> None:
+        book = OrderBook("X")
+        assert book.spread() is None
+
+    def test_spread_with_only_bids_is_none(self) -> None:
+        book = OrderBook("X")
+        book.bids[Decimal("1")] = Decimal("1")
+        assert book.spread() is None

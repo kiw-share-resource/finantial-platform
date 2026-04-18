@@ -45,3 +45,10 @@ class OrderBook:
         bids = [(p, self.bids[p]) for p in list(self.bids.keys())[:levels]]
         asks = [(p, self.asks[p]) for p in list(self.asks.keys())[:levels]]
         return bids, asks
+
+    def spread(self) -> Decimal | None:
+        bb = self.best_bid()
+        ba = self.best_ask()
+        if bb is None or ba is None:
+            return None
+        return ba[0] - bb[0]

@@ -27,3 +27,24 @@ class Snapshot:
     last_update_id: int
     bids: list[tuple[Decimal, Decimal]]  # sorted desc by price
     asks: list[tuple[Decimal, Decimal]]  # sorted asc by price
+
+
+@dataclass(frozen=True)
+class TradeEvent:
+    timestamp_ns: int
+    symbol: Symbol
+    trade_id: int
+    price: Decimal
+    quantity: Decimal
+    is_buyer_maker: bool  # Binance convention: True = buyer was maker
+
+
+@dataclass(frozen=True)
+class LiquidationEvent:
+    timestamp_ns: int
+    symbol: Symbol
+    side: Side  # side of the LIQUIDATED order (a long liq = sell)
+    price: Decimal
+    quantity: Decimal
+    avg_price: Decimal
+    order_status: str  # "FILLED" | "PARTIALLY_FILLED" | ...
