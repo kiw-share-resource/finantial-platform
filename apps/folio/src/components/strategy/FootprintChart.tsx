@@ -19,9 +19,13 @@ export interface FootprintChartProps {
 }
 
 const GREEN = '#26a69a'
+const GREEN_BRIGHT = '#4fdb9f'
 const RED = '#ef5350'
+const RED_BRIGHT = '#ff8078'
 const NEUTRAL = '#555555'
 const HVN_STROKE = '#000'
+const BODY_STROKE = '#3a3a3a'
+const STACKED_IMBALANCE_RATIO = 3
 
 interface CellCtx {
   candles: FPCandle[]
@@ -32,15 +36,28 @@ interface CellCtx {
 function imbalanceColor(ask: number, bid: number): { fill: string; opacity: number } {
   const total = ask + bid
   if (total <= 0) return { fill: NEUTRAL, opacity: 0.2 }
+  // Stacked imbalance: one side is 3x+ the other
+  const minSide = Math.min(ask, bid)
+  const maxSide = Math.max(ask, bid)
+  const stacked = minSide > 0 ? maxSide / minSide >= STACKED_IMBALANCE_RATIO : true
   const imb = (ask - bid) / total
-  if (imb > 0.05) return { fill: GREEN, opacity: 0.35 + Math.abs(imb) * 0.55 }
-  if (imb < -0.05) return { fill: RED, opacity: 0.35 + Math.abs(imb) * 0.55 }
+  if (imb > 0.05) {
+    return {
+      fill: stacked ? GREEN_BRIGHT : GREEN,
+      opacity: stacked ? 0.9 : 0.35 + Math.abs(imb) * 0.45,
+    }
+  }
+  if (imb < -0.05) {
+    return {
+      fill: stacked ? RED_BRIGHT : RED,
+      opacity: stacked ? 0.9 : 0.35 + Math.abs(imb) * 0.45,
+    }
+  }
   return { fill: NEUTRAL, opacity: 0.2 }
 }
 
-function cellLabel(ask: number, bid: number, mode: FootprintMode): string {
-  if (mode === 'volume') return Math.round(ask + bid).toString()
-  return `${Math.round(bid)}×${Math.round(ask)}`
+function formatNum(n: number): string {
+  return Math.round(n).toString()
 }
 
 export function buildChartOption(
@@ -67,7 +84,7 @@ export function buildChartOption(
     scale: true,
     position: 'right',
     splitLine: { show: true, lineStyle: { color: '#2a2a2a' } },
-    axisLabel: { fontSize: 10 },
+    axisLabel: { fontSize: 11, color: '#aaa' },
   }
   if (opts.priceMin !== undefined) yAxis.min = opts.priceMin
   if (opts.priceMax !== undefined) yAxis.max = opts.priceMax
@@ -127,10 +144,32 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
   if (!candle || candle.levels.length === 0) {
     return { type: 'group', children: [] }
   }
-  const cellWidth = api.size([1, 0])[0] * 0.9
+  const colWidth = api.size([1, 0])[0]
+  const cellWidth = colWidth * 0.88 // small gap between candles
   const halfW = cellWidth / 2
   const hvnIdx = findHVNIndex(candle.levels)
   const children: unknown[] = []
+
+  // Candle body outline — spans from the lowest to highest level with volume
+  if (candle.levels.length > 0) {
+    const prices = candle.levels.map((l) => parseFloat(l.price))
+    const minPrice = Math.min(...prices)
+    const maxPrice = Math.max(...prices) + ctx.bucketSize
+    const [bx, by1] = api.coord([idx, minPrice])
+    const [, by2] = api.coord([idx, maxPrice])
+    const bodyTop = Math.min(by1, by2)
+    const bodyH = Math.max(Math.abs(by2 - by1), 1)
+    children.push({
+      type: 'rect',
+      shape: { x: bx - halfW, y: bodyTop, width: cellWidth, height: bodyH },
+      style: {
+        fill: 'transparent',
+        stroke: BODY_STROKE,
+        lineWidth: 1,
+      },
+      z: 1,
+    })
+  }
 
   for (let i = 0; i < candle.levels.length; i++) {
     const level = candle.levels[i]
@@ -154,24 +193,58 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
         fill,
         opacity,
         stroke: isHVN ? HVN_STROKE : 'rgba(255,255,255,0.06)',
-        lineWidth: isHVN ? 2 : 1,
+        lineWidth: isHVN ? 2 : 0.5,
       },
+      z: 2,
     })
 
     if (cellWidth >= 16 && h >= 7) {
       const fontSize = Math.min(10, Math.max(6, h - 2))
-      children.push({
-        type: 'text',
-        style: {
-          x: cx,
-          y: top + h / 2,
-          text: cellLabel(ask, bid, ctx.mode),
-          textAlign: 'center',
-          textVerticalAlign: 'middle',
-          fill: '#eee',
-          font: `${fontSize}px monospace`,
-        },
-      })
+      const textY = top + h / 2
+      if (ctx.mode === 'volume') {
+        children.push({
+          type: 'text',
+          style: {
+            x: cx,
+            y: textY,
+            text: formatNum(ask + bid),
+            textAlign: 'center',
+            textVerticalAlign: 'middle',
+            fill: '#fff',
+            font: `${fontSize}px monospace`,
+          },
+          z: 3,
+        })
+      } else {
+        // Bid on left, Ask on right — matches NinjaTrader-style footprint
+        const pad = Math.max(3, cellWidth * 0.08)
+        children.push({
+          type: 'text',
+          style: {
+            x: cx - halfW + pad,
+            y: textY,
+            text: formatNum(bid),
+            textAlign: 'left',
+            textVerticalAlign: 'middle',
+            fill: '#fff',
+            font: `${fontSize}px monospace`,
+          },
+          z: 3,
+        })
+        children.push({
+          type: 'text',
+          style: {
+            x: cx + halfW - pad,
+            y: textY,
+            text: formatNum(ask),
+            textAlign: 'right',
+            textVerticalAlign: 'middle',
+            fill: '#fff',
+            font: `${fontSize}px monospace`,
+          },
+          z: 3,
+        })
+      }
     }
   }
 
