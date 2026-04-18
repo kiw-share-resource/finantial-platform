@@ -26,19 +26,40 @@ export function buildVolumeProfileOption(
 ): Record<string, unknown> {
   const bucketSize = opts.bucketSize ?? 10
   const buckets = aggregateVolumeProfile(candles, bucketSize)
-  const maxVol = buckets.reduce((m, b) => Math.max(m, b.ask + b.bid), 0) || 1
 
-  // Custom series: each data point = [ask, bid, price].
-  // renderItem places the bar in value space using api.coord().
-  const data = buckets.map((b) => [b.ask, b.bid, b.price])
-
-  const yAxis: Record<string, unknown> = {
-    type: 'value',
-    scale: true,
-    show: false,
+  // Build a dense category axis from priceMin..priceMax (stepping by
+  // bucketSize) so every row aligns with a fixed price. Bars are filled
+  // in only for buckets that have volume; the rest stay empty.
+  const priceMin = opts.priceMin
+  const priceMax = opts.priceMax
+  const askByPrice = new Map<number, number>()
+  const bidByPrice = new Map<number, number>()
+  for (const b of buckets) {
+    askByPrice.set(b.price, b.ask)
+    bidByPrice.set(b.price, b.bid)
   }
-  if (opts.priceMin !== undefined) yAxis.min = opts.priceMin
-  if (opts.priceMax !== undefined) yAxis.max = opts.priceMax
+
+  // Pick the axis range: use explicit min/max when provided, else span
+  // just the observed buckets. Empty-in, empty-out.
+  const categories: string[] = []
+  const askData: number[] = []
+  const bidData: number[] = []
+  if (candles.length > 0 || (priceMin !== undefined && priceMax !== undefined)) {
+    let axisLo: number
+    let axisHi: number
+    if (priceMin !== undefined && priceMax !== undefined) {
+      axisLo = Math.floor(priceMin / bucketSize) * bucketSize
+      axisHi = Math.ceil(priceMax / bucketSize) * bucketSize
+    } else {
+      axisLo = buckets[0].price
+      axisHi = buckets[buckets.length - 1].price
+    }
+    for (let p = axisLo; p <= axisHi; p += bucketSize) {
+      categories.push(String(p))
+      askData.push(askByPrice.get(p) ?? 0)
+      bidData.push(bidByPrice.get(p) ?? 0)
+    }
+  }
 
   return {
     animation: false,
@@ -46,62 +67,32 @@ export function buildVolumeProfileOption(
     grid: { left: 4, right: 4, top: 20, bottom: 50 },
     xAxis: {
       type: 'value',
-      min: 0,
-      max: maxVol,
       inverse: true,
       show: false,
     },
-    yAxis,
+    yAxis: {
+      type: 'category',
+      data: categories,
+      inverse: false, // lowest price at bottom
+      show: false,
+      boundaryGap: false,
+    },
     series: [
       {
-        name: 'Volume profile',
-        type: 'custom',
-        data,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        renderItem: (_params: unknown, api: any) => {
-          const ask = api.value(0) as number
-          const bid = api.value(1) as number
-          const price = api.value(2) as number
-
-          // vertical bucket extent
-          const [, y1] = api.coord([0, price])
-          const [, y2] = api.coord([0, price + bucketSize])
-          const top = Math.min(y1, y2)
-          const rowH = Math.max(Math.abs(y2 - y1), 1)
-
-          // horizontal bar endpoints — anchored at x=0 in value space
-          // (which maps to the right edge because of inverse: true),
-          // extending to x=ask/bid (which maps leftward).
-          const [xZero] = api.coord([0, price])
-          const [xAsk] = api.coord([ask, price])
-          const [xBid] = api.coord([bid, price])
-
-          return {
-            type: 'group',
-            children: [
-              {
-                type: 'rect',
-                shape: {
-                  x: Math.min(xZero, xAsk),
-                  y: top,
-                  width: Math.abs(xAsk - xZero),
-                  height: rowH * 0.48,
-                },
-                style: { fill: GREEN, opacity: 0.85 },
-              },
-              {
-                type: 'rect',
-                shape: {
-                  x: Math.min(xZero, xBid),
-                  y: top + rowH * 0.5,
-                  width: Math.abs(xBid - xZero),
-                  height: rowH * 0.48,
-                },
-                style: { fill: RED, opacity: 0.85 },
-              },
-            ],
-          }
-        },
+        name: 'Ask',
+        type: 'bar',
+        stack: 'profile',
+        data: askData,
+        itemStyle: { color: GREEN, opacity: 0.85 },
+        barCategoryGap: 0,
+      },
+      {
+        name: 'Bid',
+        type: 'bar',
+        stack: 'profile',
+        data: bidData,
+        itemStyle: { color: RED, opacity: 0.85 },
+        barCategoryGap: 0,
       },
     ],
   }
