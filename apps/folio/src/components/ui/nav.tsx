@@ -4,22 +4,36 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
+import { AppSwitcher } from '@/components/ui/app-switcher'
 
-const navLinks = [
-  { href: '/', label: 'Dashboard' },
-  { href: '/accounts', label: 'Accounts' },
-  { href: '/investments', label: 'Investments' },
-  { href: '/upload', label: 'Upload' },
-  { href: '/settings', label: 'Settings' },
-]
+type NavLink = { href: string; label: string; exact?: boolean }
 
-export function Nav() {
+type Props = {
+  /** Which app owns this nav — drives the AppSwitcher indicator. */
+  currentApp: 'folio' | 'strategy'
+  /** Section-specific links shown in the middle of the bar. */
+  links: NavLink[]
+  /** Max inner width; keeps folio narrow and strategy wide. */
+  maxWidth?: number
+}
+
+/**
+ * Single top navigation bar. One bar, not two.
+ *
+ * Layout:  [ ◆ logo | AppSwitcher ]  [ section links ]  [ theme | avatar ]
+ * - Logo links to "/" (landing) so users can always get back.
+ * - AppSwitcher gives one-click jump between folio and strategy.
+ * - Section links adapt per-app.
+ * - Right side: theme toggle + user initial.
+ *
+ * Accessibility: semantic <nav>, aria-current on active link,
+ *                aria-label via AppSwitcher, focus-visible inherits from globals.
+ */
+export function Nav({ currentApp, links, maxWidth = 960 }: Props) {
   const pathname = usePathname()
   const { data: session, status } = useSession()
 
-  if (status !== 'authenticated') {
-    return null
-  }
+  if (status !== 'authenticated') return null
 
   const initial = session?.user?.name
     ? session.user.name.charAt(0).toUpperCase()
@@ -37,36 +51,41 @@ export function Nav() {
     >
       <div
         style={{
-          maxWidth: 896,
+          maxWidth,
           margin: '0 auto',
           display: 'flex',
           alignItems: 'center',
-          height: 52,
-          gap: 0,
+          height: 56,
+          gap: 24,
         }}
       >
-        {/* Brand */}
-        <span
-          style={{
-            fontWeight: 600,
-            fontSize: 16,
-            letterSpacing: -0.5,
-            color: 'var(--text)',
-            marginRight: 32,
-          }}
-        >
-          folio
-        </span>
+        {/* Left cluster: logo + app switcher */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <Link
+            href="/"
+            aria-label="Home"
+            style={{
+              fontSize: 15,
+              fontWeight: 500,
+              letterSpacing: '0.01em',
+              color: 'var(--text)',
+              textDecoration: 'none',
+            }}
+          >
+            ◆ financial-platform
+          </Link>
+          <AppSwitcher current={currentApp} />
+        </div>
 
-        {/* Nav links */}
-        <div style={{ display: 'flex', gap: 24, flex: 1, height: '100%' }}>
-          {navLinks.map(({ href, label }) => {
-            const isActive =
-              href === '/' ? pathname === '/' : pathname.startsWith(href)
+        {/* Middle: section links */}
+        <div style={{ display: 'flex', gap: 20, flex: 1, height: '100%', alignItems: 'stretch' }}>
+          {links.map(({ href, label, exact }) => {
+            const isActive = exact ? pathname === href : pathname.startsWith(href)
             return (
               <Link
                 key={href}
                 href={href}
+                aria-current={isActive ? 'page' : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -87,16 +106,11 @@ export function Nav() {
           })}
         </div>
 
-        {/* Right side: toggle + avatar */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-          }}
-        >
+        {/* Right cluster: theme + avatar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <ThemeToggle />
           <div
+            aria-label={session?.user?.email ?? 'user'}
             style={{
               width: 28,
               height: 28,
