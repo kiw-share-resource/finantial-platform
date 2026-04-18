@@ -18,7 +18,9 @@ from typing import Any, Protocol
 
 from fastapi import WebSocket
 
-from strategy_api.adapters.binance_trade_adapter import parse_rest_agg_trade as _parse_rest_agg_trade
+from strategy_api.adapters.binance_trade_adapter import (
+    parse_rest_agg_trade as _parse_rest_agg_trade,
+)
 from strategy_api.application.candle_aggregator import aggregate
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.events import TradeEvent
