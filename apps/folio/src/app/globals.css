@@ -362,3 +362,85 @@ body {
   padding: 2px 6px;
   letter-spacing: 0.02em;
 }
+
+/* ─────────────────────────────────────────────────────────────────────
+   Strategy / Order-Flow guide — interactive states
+   Applies Muji tones with explicit hover/focus visibility so every link,
+   card, and CTA gives instant feedback (UX principle: Feedback &
+   Visibility). All colours inherit from the theme tokens.
+   ───────────────────────────────────────────────────────────────────── */
+
+.ofx-link {
+  transition: color 120ms ease;
+  text-decoration: none;
+}
+.ofx-link:hover,
+.ofx-link:focus-visible {
+  color: var(--text);
+  outline: none;
+}
+.ofx-link:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--positive) 35%, transparent);
+  border-radius: 2px;
+}
+
+.ofx-toc-link {
+  transition: color 120ms ease, border-color 120ms ease, padding-left 120ms ease;
+}
+.ofx-toc-link:hover,
+.ofx-toc-link:focus-visible {
+  color: var(--text);
+  border-left-color: var(--positive) !important;
+  outline: none;
+}
+
+.ofx-card {
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+.ofx-card:hover {
+  border-color: color-mix(in srgb, var(--positive) 40%, var(--border));
+}
+.ofx-card:focus-within {
+  border-color: var(--positive);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--positive) 20%, transparent);
+}
+
+.ofx-btn {
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  cursor: pointer;
+}
+.ofx-btn--primary {
+  background: var(--positive);
+  color: var(--bg);
+  border: 1px solid var(--positive);
+}
+.ofx-btn--primary:hover,
+.ofx-btn--primary:focus-visible {
+  background: color-mix(in srgb, var(--positive) 85%, var(--text));
+  border-color: color-mix(in srgb, var(--positive) 85%, var(--text));
+  outline: none;
+}
+.ofx-btn--ghost {
+  background: transparent;
+  color: var(--positive);
+  border: 1px solid var(--positive);
+}
+.ofx-btn--ghost:hover,
+.ofx-btn--ghost:focus-visible {
+  background: color-mix(in srgb, var(--positive) 12%, var(--bg));
+  outline: none;
+}
+.ofx-btn--muted {
+  background: transparent;
+  color: var(--text-subtle);
+  border: 1px solid var(--border);
+}
+.ofx-btn--muted:hover,
+.ofx-btn--muted:focus-visible {
+  color: var(--text);
+  border-color: var(--text-muted);
+  outline: none;
+}
+.ofx-btn:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--positive) 30%, transparent);
+}

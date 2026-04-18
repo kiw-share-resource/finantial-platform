@@ -1,0 +1,5 @@
+{"timestamp_ns": 1713441600100000000, "symbol": "BTCUSDT", "update_id": 1001, "side": 0, "price": "64998.00", "quantity": "0.5"}
+{"timestamp_ns": 1713441600200000000, "symbol": "BTCUSDT", "update_id": 1002, "side": 1, "price": "65002.50", "quantity": "1.0"}
+{"timestamp_ns": 1713441600300000000, "symbol": "BTCUSDT", "update_id": 1003, "side": 1, "price": "65000.00", "quantity": "0"}
+{"timestamp_ns": 1713441600400000000, "symbol": "BTCUSDT", "update_id": 1004, "side": 1, "price": "65001.00", "quantity": "0.75"}
+{"timestamp_ns": 1713441600500000000, "symbol": "BTCUSDT", "update_id": 1005, "side": 0, "price": "64997.00", "quantity": "2.0"}

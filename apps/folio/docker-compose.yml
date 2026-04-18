@@ -16,5 +16,20 @@ services:
       timeout: 3s
       retries: 5
 
+  strategy-api:
+    build:
+      context: ../strategy-api
+      dockerfile: Dockerfile
+    container_name: folio-strategy-api
+    ports:
+      - "8001:8000"
+    environment:
+      PYTHONUNBUFFERED: "1"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
 volumes:
   folio_pgdata:
