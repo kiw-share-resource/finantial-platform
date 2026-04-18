@@ -35,18 +35,33 @@ class BinanceRestClient:
         start_ms: int,
         end_ms: int,
     ) -> list[dict[str, Any]]:
-        """Fetch aggregated trades from Binance in the window [start_ms, end_ms].
+        """Fetch all aggregated trades in [start_ms, end_ms], paginating as needed.
 
-        Returns the raw dicts from Binance, ordered oldest → newest.
-        Single-page only in this version; pagination added in Task 4.
+        Binance returns up to PAGE_LIMIT (1000) trades per request, ordered
+        oldest→newest. We advance startTime to `last_trade.T + 1` on each
+        page and stop when:
+          - the response has fewer than PAGE_LIMIT trades (no more data), OR
+          - the last trade's T >= end_ms (we've covered the window).
         """
-        params = {
-            "symbol": symbol,
-            "startTime": start_ms,
-            "endTime": end_ms,
-            "limit": PAGE_LIMIT,
-        }
-        resp = await self._client.get("/fapi/v1/aggTrades", params=params)
-        resp.raise_for_status()
-        data: list[dict[str, Any]] = resp.json()
-        return data
+        trades: list[dict[str, Any]] = []
+        cursor = start_ms
+        while cursor < end_ms:
+            params = {
+                "symbol": symbol,
+                "startTime": cursor,
+                "endTime": end_ms,
+                "limit": PAGE_LIMIT,
+            }
+            resp = await self._client.get("/fapi/v1/aggTrades", params=params)
+            resp.raise_for_status()
+            page: list[dict[str, Any]] = resp.json()
+            if not page:
+                break
+            trades.extend(page)
+            if len(page) < PAGE_LIMIT:
+                break
+            last_t = int(page[-1]["T"])
+            if last_t >= end_ms:
+                break
+            cursor = last_t + 1
+        return trades
