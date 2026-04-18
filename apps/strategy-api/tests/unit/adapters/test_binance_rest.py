@@ -96,3 +96,33 @@ async def test_stops_at_end_ms_boundary() -> None:
         assert route.call_count == 1
         assert len(result) == 1000
     await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_retries_once_on_429() -> None:
+    base = "https://fapi.binance.com"
+    async with respx.mock(base_url=base) as mock:
+        route = mock.get("/fapi/v1/aggTrades").mock(
+            side_effect=[
+                httpx.Response(429, json={"code": -1003, "msg": "rate limit"}),
+                httpx.Response(200, json=[{"a": 1, "p": "65000", "q": "0.1", "T": 1713456000100, "m": False}]),
+            ]
+        )
+        client = BinanceRestClient(base_url=base, retry_delay_s=0.0)
+        result = await client.get_agg_trades("BTCUSDT", start_ms=0, end_ms=99999999999999)
+        assert route.call_count == 2
+        assert len(result) == 1
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_raises_after_retry_exhausted() -> None:
+    base = "https://fapi.binance.com"
+    async with respx.mock(base_url=base) as mock:
+        mock.get("/fapi/v1/aggTrades").mock(
+            return_value=httpx.Response(503, json={"msg": "service unavailable"})
+        )
+        client = BinanceRestClient(base_url=base, retry_delay_s=0.0)
+        with pytest.raises(httpx.HTTPStatusError):
+            await client.get_agg_trades("BTCUSDT", start_ms=0, end_ms=99999999999999)
+    await client.aclose()
