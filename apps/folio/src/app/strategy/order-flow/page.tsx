@@ -21,11 +21,13 @@ const TAG: React.CSSProperties = {
 }
 const GREEN_TAG: React.CSSProperties = { ...TAG, background: '#0e2e26', color: '#4fdb9f' }
 const RED_TAG: React.CSSProperties = { ...TAG, background: '#2e1414', color: '#ff8078' }
+const BLUE_TAG: React.CSSProperties = { ...TAG, background: '#142838', color: '#8ab4f8' }
 
 interface Indicator {
   name: string
   chartElement: string
   what: string
+  howToIdentify: string
   profit: string
   loss: string
 }
@@ -35,6 +37,8 @@ const INDICATORS: Indicator[] = [
     name: 'Footprint cells (Bid × Ask)',
     chartElement: 'Each rectangle inside a candle column — `15 × 24` format shows bid volume on the left, ask volume on the right.',
     what: 'One cell per price bucket. Left number = volume sold at that price (aggressors hit the bid). Right number = volume bought at that price (aggressors lifted the ask). Green cell when ask > bid (buyers strong), red when bid > ask (sellers strong).',
+    howToIdentify:
+      'Look at the two numbers inside each cell. If the RIGHT number (ask) is visibly bigger → green tint → buyers pressed. If the LEFT number (bid) is bigger → red tint → sellers pressed. The bigger the difference between the two, the stronger the sentiment. Cells where one side is near-zero while the other is large = extreme one-way flow.',
     profit:
       'Cells where ask ≫ bid mark accumulation — support candidates. Cells where bid ≫ ask mark distribution — resistance candidates. Enter in the direction of dominance when price retests the level.',
     loss:
@@ -44,6 +48,8 @@ const INDICATORS: Indicator[] = [
     name: 'High Volume Node (HVN)',
     chartElement: 'The black-outlined cell inside a candle — the price bucket with the most total volume that minute.',
     what: 'Marks the price level where the most trades happened in that interval. Represents where participants were most willing to transact.',
+    howToIdentify:
+      'Scan each candle column for exactly ONE cell with a thick black border — that\'s the HVN for that candle. Then look horizontally: if the same price row has black-outlined cells across 2+ adjacent candles, you\'ve found an "aligned HVN" (a Double/Triple Node) — a much stronger S/R zone. Also cross-check against the volume profile on the left: the longest bar = the session-wide HVN (Point of Control).',
     profit:
       'HVNs act as magnets — price tends to return to them. When HVNs align across adjacent candles at the same price, they form strong support/resistance zones. Fade moves away from aligned HVNs; buy/sell bounces at them.',
     loss:
@@ -53,6 +59,8 @@ const INDICATORS: Indicator[] = [
     name: 'Stacked imbalance (bright cells)',
     chartElement: 'Cells rendered in bright green (`#4fdb9f`) or bright red (`#ff8078`) at 90% opacity, when one side is ≥ 3× the other.',
     what: 'When one side of the order flow dominates a cell by 3:1 or more, the cell highlights. 3+ stacked imbalance cells in a row = one side in total control.',
+    howToIdentify:
+      'Bright-green or bright-red cells stand out from the muted default palette — they look almost neon. Then check if 3 or more such cells line up VERTICALLY in one candle (that\'s a stacked imbalance). Stack direction matters: bright-green cells stacking upward from the candle\'s low = aggressive buying; bright-red cells stacking downward from the high = aggressive selling.',
     profit:
       'Early trend initiation — stacked bright-green cells at the start of an up-move confirm aggressive buyer control. Enter with the trend before it extends. Also strong reversal confirmation when stacks appear near a major level.',
     loss:
@@ -63,6 +71,8 @@ const INDICATORS: Indicator[] = [
     chartElement:
       'Horizontal bars on the left — green (ask) on top of red (bid) per price bucket — aggregated across all visible candles. Numbers on the far left show the total volume at each price.',
     what: 'Sums every cell across the visible window, so you see which prices received the most trade activity across the whole session (not just one candle).',
+    howToIdentify:
+      'Find the LONGEST bar in the profile — that\'s the Point of Control (POC), the most-traded price. Look for PEAKS (local maxima) — those are High Volume Nodes. Look for GAPS or very short bars — those are Low Volume Nodes (LVN). Check the color split on each bar: mostly green = buyers dominated that price, mostly red = sellers dominated. Cross-check the totals on the left with the footprint cells — the profile bar at a price equals the SUM of every cell at that price across all visible candles.',
     profit:
       'Longest bar = Point of Control (POC) — the most-traded price. Use POC as a fair-value anchor — price tends to return to it. Regions of short/thin bars = low-volume nodes (LVN); price moves through them fast — set targets past LVNs for quick profits.',
     loss:
@@ -72,6 +82,8 @@ const INDICATORS: Indicator[] = [
     name: 'Delta (per candle)',
     chartElement: 'The colored number directly under each candle column — e.g. `+42` (green) or `-18` (red).',
     what: 'Sum of ask_vol − bid_vol across every level in that candle. Positive = net buyers dominant that minute. Negative = net sellers dominant.',
+    howToIdentify:
+      'Read the delta number\'s SIGN (green `+` = buyers won the minute, red `−` = sellers won). Compare delta SIGN vs price DIRECTION: if they agree (green candle + positive delta, or red candle + negative delta) → trend is healthy. If they disagree (green candle + negative delta = price up but sellers pressed) → absorption or weakness. Compare MAGNITUDE to total volume below: delta near zero on a big-volume candle = balanced fight.',
     profit:
       'Strong positive delta on a green candle confirms the up-move is real (buyers, not just stops hitting). Matching sign = trend is healthy.',
     loss:
@@ -81,6 +93,8 @@ const INDICATORS: Indicator[] = [
     name: 'Total Volume (per candle)',
     chartElement: 'The grey number under each candle (below the delta) — total trade volume for that minute.',
     what: 'Sum of all trades in the candle. Context for how "real" the move was — low volume = noise; high volume = conviction.',
+    howToIdentify:
+      'Compare across candles: a candle whose volume number is 2–3× the recent average is a "volume spike" — usually at reversals or breakouts. A candle whose volume is tiny compared to neighbors = low participation, move can easily reverse. Always pair with delta: high volume + strong delta = conviction; high volume + flat delta = fight (no clear winner yet).',
     profit: 'Breakouts on high volume are more reliable than breakouts on low volume.',
     loss:
       'High volume alone isn\'t directional — a huge volume bar with balanced delta tells you there\'s a fight; don\'t assume direction without further confirmation.',
@@ -89,6 +103,8 @@ const INDICATORS: Indicator[] = [
     name: 'Cumulative Delta',
     chartElement: 'The separate line panel below the footprint — green when rising, red when falling, dashed line at zero.',
     what: 'Running sum of every candle\'s delta across the session. Tells you which side has been in control cumulatively over time — independent of price.',
+    howToIdentify:
+      'Follow the line\'s overall SLOPE, not individual points. Sustained green up-slope = cumulative buying pressure building. Sustained red down-slope = cumulative selling. Look for line CROSSINGS of the dashed zero line — those mark regime shifts between buyer-dominated and seller-dominated flow. Sharp vertical spikes = sudden large aggressors (institutional prints).',
     profit:
       'Rising cumulative delta during a pullback = buyers absorbing — continuation is likely. Use delta direction to confirm or reject price setups.',
     loss:
@@ -100,6 +116,8 @@ const INDICATORS: Indicator[] = [
       'The panel at the very bottom — blue price line on the left axis, green/red cumulative-delta line on the right axis. Watch when the lines trend opposite directions.',
     what:
       'Price vs cumulative delta overlaid on one chart. A visual divergence alarm: when price moves up but cumΔ moves down (or vice versa), the move lacks order-flow support.',
+    howToIdentify:
+      'Draw a mental line through recent highs (or lows) on the PRICE curve, then do the same on the CUMULATIVE DELTA curve. If they slope the same way → aligned, no signal. If they slope oppositely → divergence. Classic patterns: price makes higher-high while cumΔ makes lower-high = bearish divergence; price makes lower-low while cumΔ makes higher-low = bullish divergence. Count at least 2 matching pivots before calling it a divergence — one pivot is noise.',
     profit:
       'Bullish divergence: price making new lows while cumΔ rises = hidden buying; high-probability long at the next support touch. Bearish divergence: price making new highs while cumΔ falls = hidden selling; high-probability short at the next resistance touch.',
     loss:
@@ -110,6 +128,7 @@ const INDICATORS: Indicator[] = [
 interface Strategy {
   title: string
   summary: string
+  howToIdentify: string
   setup: string[]
   entry: string
   wins: string
@@ -120,6 +139,8 @@ const STRATEGIES: Strategy[] = [
   {
     title: 'Volume Cluster Pullback',
     summary: 'Use heavy volume zones as support/resistance; enter on pullback.',
+    howToIdentify:
+      'In Volume mode, scan for a vertical run of cells with unusually large numbers (or a very long bar in the volume profile). The cluster should stand out from surrounding cells by at least 2× their magnitude. After the cluster forms, wait 1–2 candles for price to move away — then watch for a return toward the cluster price.',
     setup: [
       'Switch FootprintChart to Volume mode (single-number per cell).',
       'Identify a cluster of dark/heavy cells at a price (likely an institutional entry area).',
@@ -134,6 +155,8 @@ const STRATEGIES: Strategy[] = [
   {
     title: 'Stacked-Imbalance Breakout',
     summary: 'Follow directional control when 3+ adjacent cells show 3:1 imbalance.',
+    howToIdentify:
+      'Inside a single candle, count 3 or more cells vertically that are rendered in BRIGHT green (or bright red) at high opacity — these are the 3:1+ imbalance cells. The stack must run contiguously (no neutral cell breaking the run). Bright-green stacks near the top of the candle or pushing through a level = breakout signal.',
     setup: [
       'Watch for bright-green cells stacking vertically at the top of a candle\'s range (or bright-red at the bottom).',
       'Confirm the imbalance appears AT or BREAKING a known level.',
@@ -148,6 +171,8 @@ const STRATEGIES: Strategy[] = [
   {
     title: 'Absorption at S/R',
     summary: 'Bilateral heavy volume at a level — buyers/sellers absorbing opposite aggression.',
+    howToIdentify:
+      'At a known support/resistance price, find a candle (or run of candles) where the cell at that level has LARGE numbers on BOTH sides (bid AND ask) — e.g. `180 × 165`. Volume is high but delta is near zero, and price isn\'t making progress past the level. That\'s absorption: aggressors are getting filled but a larger passive player is eating all their orders.',
     setup: [
       'Identify a strong S/R zone (previous HVN, round number, prior day high/low).',
       'As price approaches, watch the footprint cells at the level.',
@@ -163,6 +188,8 @@ const STRATEGIES: Strategy[] = [
   {
     title: 'Cumulative-Delta Divergence',
     summary: 'Price makes new extreme, cumΔ does not — reversal setup.',
+    howToIdentify:
+      'On the bottom DeltaDivergence panel, draw mental lines through the recent highs (or lows) on the blue PRICE line AND on the green/red CUMULATIVE DELTA line. Bearish divergence: price makes higher-high, cumΔ makes lower-high (two matching pivots on each required). Bullish divergence: price makes lower-low, cumΔ makes higher-low. Wait for the divergence to complete near a known level; don\'t trade divergences in the middle of a range.',
     setup: [
       'Watch the bottom DeltaDivergenceChart panel.',
       'Price line makes a new high (or low) within a few candles.',
@@ -226,6 +253,10 @@ export default function OrderFlowGuidePage() {
           <p style={{ ...SUB, fontStyle: 'italic' }}>{ind.chartElement}</p>
           <p style={SUB}>{ind.what}</p>
           <p style={SUB}>
+            <span style={BLUE_TAG}>How to identify</span>
+            {ind.howToIdentify}
+          </p>
+          <p style={SUB}>
             <span style={GREEN_TAG}>Profits when</span>
             {ind.profit}
           </p>
@@ -241,6 +272,10 @@ export default function OrderFlowGuidePage() {
         <div key={s.title} style={SECTION_STYLE}>
           <h3 style={HEADING}>{s.title}</h3>
           <p style={SUB}>{s.summary}</p>
+          <p style={SUB}>
+            <span style={BLUE_TAG}>How to identify</span>
+            {s.howToIdentify}
+          </p>
           <p style={{ ...SUB, fontWeight: 600, marginTop: 10 }}>Setup</p>
           <ol style={{ ...SUB, paddingLeft: 20, margin: 0 }}>
             {s.setup.map((line, i) => (
