@@ -1,4 +1,9 @@
-"""REST + WebSocket routes for footprint candles."""
+"""REST + WebSocket routes for footprint candles.
+
+Each request specifies a symbol; we look up the corresponding CandleManager
+from app.state.symbol_registry. Unknown symbols return 400 (REST) or
+1008 (WS).
+"""
 
 from __future__ import annotations
 
@@ -25,8 +30,14 @@ async def get_candles(
         raise HTTPException(status_code=400, detail="limit max is 500")
     if limit < 1:
         raise HTTPException(status_code=400, detail="limit must be >= 1")
-    manager = request.app.state.candle_manager
-    candles = manager.get_closed_candles(limit)
+    registry = request.app.state.symbol_registry
+    entry = registry.get(symbol)
+    if entry is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"symbol {symbol!r} not configured; see GET /api/symbols",
+        )
+    candles = entry.manager.get_closed_candles(limit)
     return [FPCandleOut.from_domain(c) for c in candles]
 
 
@@ -35,8 +46,12 @@ async def ws_candles(websocket: WebSocket, symbol: str, interval: str = "1m") ->
     if interval != "1m":
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="unsupported interval")
         return
-    manager = websocket.app.state.candle_manager
-    await manager.connect(websocket)
+    registry = websocket.app.state.symbol_registry
+    entry = registry.get(symbol)
+    if entry is None:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="unsupported symbol")
+        return
+    await entry.manager.connect(websocket)
     try:
         while True:
             # Keep connection alive — ignore any client messages for now.
@@ -44,4 +59,4 @@ async def ws_candles(websocket: WebSocket, symbol: str, interval: str = "1m") ->
     except WebSocketDisconnect:
         pass
     finally:
-        await manager.disconnect(websocket)
+        await entry.manager.disconnect(websocket)

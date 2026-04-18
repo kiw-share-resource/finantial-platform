@@ -60,6 +60,18 @@ function formatNum(n: number): string {
   return Math.round(n).toString()
 }
 
+/**
+ * Format a USD amount with K/M suffixes so footprint cells stay legible
+ * across symbols with very different base-unit scales (BNB's 0.03 cells
+ * would round to "0" otherwise, SOL's 1,200 would crowd the cell).
+ */
+function formatUsd(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return ''
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M'
+  if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K'
+  return Math.round(n).toString()
+}
+
 export function buildChartOption(
   candles: FPCandle[],
   opts: {
@@ -196,13 +208,17 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
     if (cellWidth >= 14 && h >= 5) {
       const fontSize = Math.min(10, Math.max(6, h - 1))
       const textY = top + h / 2
+      // Show USD so BTC's 1.3 and BNB's 0.03 become comparable — "$98K"
+      // and "$19" respectively — without forcing everything to be BTC.
+      const askUsd = ask * price
+      const bidUsd = bid * price
       if (ctx.mode === 'volume') {
         children.push({
           type: 'text',
           style: {
             x: cx,
             y: textY,
-            text: formatNum(ask + bid),
+            text: formatUsd(askUsd + bidUsd),
             textAlign: 'center',
             textVerticalAlign: 'middle',
             fill: '#fff',
@@ -218,7 +234,7 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
           style: {
             x: cx - halfW + pad,
             y: textY,
-            text: formatNum(bid),
+            text: formatUsd(bidUsd),
             textAlign: 'left',
             textVerticalAlign: 'middle',
             fill: '#fff',
@@ -231,7 +247,7 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
           style: {
             x: cx + halfW - pad,
             y: textY,
-            text: formatNum(ask),
+            text: formatUsd(askUsd),
             textAlign: 'right',
             textVerticalAlign: 'middle',
             fill: '#fff',

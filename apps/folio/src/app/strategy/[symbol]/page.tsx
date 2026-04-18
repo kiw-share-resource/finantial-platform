@@ -1,13 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { FootprintChart, type FootprintMode } from '@/components/strategy/FootprintChart'
 import { VolumeProfileChart } from '@/components/strategy/VolumeProfileChart'
 import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
 import { DeltaDivergenceChart } from '@/components/strategy/DeltaDivergenceChart'
+import { SymbolPicker } from '@/components/strategy/SymbolPicker'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
@@ -31,6 +32,34 @@ export default function StrategySymbolPage() {
   const { symbol: rawSymbol } = useParams<{ symbol: string }>()
   const symbol = (rawSymbol ?? 'BTCUSDT').toUpperCase()
   const groupId = `strategy-${symbol}`
+
+  const router = useRouter()
+  interface SymbolConfig { symbol: string; bucket_size: string }
+  const [symbolConfigs, setSymbolConfigs] = useState<SymbolConfig[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/strategy/api/symbols')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: SymbolConfig[]) => {
+        if (!cancelled) setSymbolConfigs(list)
+      })
+      .catch(() => {
+        if (!cancelled) setSymbolConfigs([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const availableSymbols = symbolConfigs?.map((c) => c.symbol) ?? null
+  const symbolNotSupported =
+    availableSymbols !== null &&
+    availableSymbols.length > 0 &&
+    !availableSymbols.includes(symbol)
+  const bucketSize = Number(
+    symbolConfigs?.find((c) => c.symbol === symbol)?.bucket_size ?? 10,
+  )
 
   const [interval, setInterval_] = useState<Interval>('1m')
   const [mode, setMode] = useState<FootprintMode>('bidAsk')
@@ -106,19 +135,53 @@ export default function StrategySymbolPage() {
     } else {
       slice = displayCandles.slice(-VISIBLE_CANDLES)
     }
-    const raw = computePriceRange(slice.length > 0 ? slice : displayCandles.slice(-VISIBLE_CANDLES))
-    const bucket = 10
+    const raw = computePriceRange(
+      slice.length > 0 ? slice : displayCandles.slice(-VISIBLE_CANDLES),
+      { minPad: bucketSize },
+    )
     return {
-      priceMin: Math.floor(raw.priceMin / bucket) * bucket,
-      priceMax: Math.ceil(raw.priceMax / bucket) * bucket,
+      priceMin: Math.floor(raw.priceMin / bucketSize) * bucketSize,
+      priceMax: Math.ceil(raw.priceMax / bucketSize) * bucketSize,
     }
-  }, [displayCandles, zoom])
+  }, [displayCandles, zoom, bucketSize])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
     if (conn === 'open') return 'live'
     return 'disconnected'
   }, [conn])
+
+  if (symbolNotSupported) {
+    return (
+      <section style={{ maxWidth: 720, margin: '60px auto', padding: '0 24px', textAlign: 'center' }}>
+        <div
+          style={{
+            fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em',
+            color: 'var(--text-muted)', marginBottom: 10,
+          }}
+        >
+          Strategy · Order Flow
+        </div>
+        <h1 style={{ fontSize: 24, fontWeight: 300, margin: 0 }}>
+          Symbol <code>{symbol}</code> is not supported
+        </h1>
+        <p style={{ marginTop: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          This server runs with a fixed whitelist. Available symbols:{' '}
+          {availableSymbols!.join(', ')}.
+        </p>
+        <Link
+          href="/strategy"
+          style={{
+            display: 'inline-block', marginTop: 18, padding: '8px 16px',
+            border: '1px solid var(--positive)', borderRadius: 4, fontSize: 13,
+            color: 'var(--positive)', textDecoration: 'none',
+          }}
+        >
+          ← Back to strategy
+        </Link>
+      </section>
+    )
+  }
 
   return (
     <section style={{ width: '100%', margin: '0 auto', padding: '16px 0' }}>
@@ -145,6 +208,13 @@ export default function StrategySymbolPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          {availableSymbols && availableSymbols.length > 0 && (
+            <SymbolPicker
+              symbols={availableSymbols}
+              current={symbol}
+              onChange={(s) => router.push(`/strategy/${s}`)}
+            />
+          )}
           <div style={{ display: 'flex', gap: 6 }}>
             {(['bidAsk', 'volume'] as FootprintMode[]).map((m) => (
               <button
@@ -226,6 +296,7 @@ export default function StrategySymbolPage() {
               <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
                 <VolumeProfileChart
                   candles={displayCandles}
+                  bucketSize={bucketSize}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
                   width={PROFILE_WIDTH}
@@ -236,6 +307,7 @@ export default function StrategySymbolPage() {
                 <FootprintChart
                   candles={displayCandles}
                   mode={mode}
+                  bucketSize={bucketSize}
                   height={FOOTPRINT_HEIGHT}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}

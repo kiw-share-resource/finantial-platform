@@ -1,8 +1,12 @@
-"""FastAPI app entrypoint with CandleManager lifespan.
+"""FastAPI app entrypoint with per-symbol CandleManager lifespan.
 
-Reads the EXCHANGE env var to choose a trade adapter:
+Reads the EXCHANGE env var to choose a trade adapter (see build_adapter):
   - "binance" (default): BinanceTradeAdapter + BinanceRestClient (backfill)
   - "synthetic": SyntheticTradeGenerator, no backfill
+
+Reads STRATEGY_SYMBOLS (CSV, default BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT) and
+spins up one CandleManager per symbol eagerly at startup. Backfills run
+concurrently via asyncio.gather.
 """
 
 from __future__ import annotations
@@ -13,6 +17,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from decimal import Decimal
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,9 +25,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from strategy_api.adapters.binance_rest import BinanceRestClient
 from strategy_api.adapters.binance_trade_adapter import BinanceTradeAdapter
 from strategy_api.adapters.synthetic_trade_generator import SyntheticTradeGenerator
+from strategy_api.api.bucket_sizes import (
+    DEFAULT_BUCKET_SIZE,
+    DEFAULT_TARGET_ROWS,
+    DEFAULT_TICK_MULTIPLIER,
+    compute_bucket_from_klines,
+    resolve_bucket_sizes,
+)
 from strategy_api.api.deps import CandleManager
 from strategy_api.api.routes.candles import router as candles_router
 from strategy_api.api.routes.health import router as health_router
+from strategy_api.api.routes.symbols import router as symbols_router
+from strategy_api.api.symbol_registry import (
+    SymbolEntry,
+    SymbolRegistry,
+    parse_symbols,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,30 +65,121 @@ def build_adapter(
     raise ValueError(f"Unknown EXCHANGE={exchange!r}; expected 'binance' or 'synthetic'")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    symbol = os.environ.get("STRATEGY_SYMBOL", "BTCUSDT")
-    adapter, rest = build_adapter(os.environ, symbol=symbol)
-    manager = CandleManager(adapter, interval_s=60.0, forming_push_interval_s=5.0)
+async def _resolve_bucket_sizes(
+    env: Mapping[str, str], symbols: list[str],
+) -> dict[str, Decimal]:
+    """Derive per-symbol bucket sizes.
 
-    backfill_hours = int(os.environ.get("BINANCE_BACKFILL_HOURS", "1"))
+    Preferred strategy: fetch the last N 1-minute klines per symbol,
+    compute avg(high-low) / BUCKET_TARGET_ROWS, and round to tickSize.
+    Falls back to `tickSize × BUCKET_TICK_MULTIPLIER` when klines are
+    missing, and to DEFAULT_BUCKET_SIZE on synthetic / total failure.
+    """
+    multiplier = int(env.get("BUCKET_TICK_MULTIPLIER", str(DEFAULT_TICK_MULTIPLIER)))
+    target_rows = int(env.get("BUCKET_TARGET_ROWS", str(DEFAULT_TARGET_ROWS)))
+    kline_lookback = int(env.get("BUCKET_KLINE_LOOKBACK", "30"))
+    if env.get("EXCHANGE", "binance").lower() != "binance":
+        return {sym: DEFAULT_BUCKET_SIZE for sym in symbols}
+    rest_url = env.get("BINANCE_REST_URL", "https://fapi.binance.com")
+    client = BinanceRestClient(base_url=rest_url)
+    try:
+        try:
+            info = await client.get_exchange_info()
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                "exchangeInfo fetch failed; using default bucket for all symbols",
+                exc_info=True,
+            )
+            return {sym: DEFAULT_BUCKET_SIZE for sym in symbols}
+        fallback = resolve_bucket_sizes(symbols, info, multiplier=multiplier)
+        out: dict[str, Decimal] = {}
+        for sym in symbols:
+            tick_raw = info.get(sym)
+            tick: Decimal | None = None
+            if tick_raw is not None:
+                try:
+                    tick = Decimal(tick_raw)
+                except Exception:  # noqa: BLE001
+                    tick = None
+            if tick is None or tick <= 0:
+                out[sym] = fallback[sym]
+                continue
+            try:
+                klines = await client.get_klines(sym, interval="1m", limit=kline_lookback)
+            except Exception:  # noqa: BLE001
+                logger.warning(
+                    "klines fetch failed for %s; using tick × multiplier fallback",
+                    sym, exc_info=True,
+                )
+                out[sym] = fallback[sym]
+                continue
+            computed = compute_bucket_from_klines(klines, tick, target_rows=target_rows)
+            out[sym] = computed if computed is not None else fallback[sym]
+        return out
+    finally:
+        await client.aclose()
+
+
+async def _init_symbol(
+    env: Mapping[str, str], symbol: str, backfill_hours: int, bucket_size: Decimal,
+) -> SymbolEntry:
+    """Build adapter + manager for one symbol, run backfill, start run() task.
+
+    Backfill failures are logged and swallowed — the live stream still starts.
+    """
+    adapter, rest = build_adapter(env, symbol=symbol)
+    manager = CandleManager(
+        adapter, interval_s=60.0, forming_push_interval_s=5.0, bucket_size=bucket_size,
+    )
     if rest is not None and backfill_hours > 0:
         try:
             await manager.backfill(rest=rest, symbol=symbol, hours=backfill_hours)
-            logger.info("backfilled %d candles", len(manager._closed))
+            logger.info("backfilled %d candles for %s", len(manager._closed), symbol)
         except Exception:  # noqa: BLE001
-            logger.warning("backfill failed; starting with empty buffer", exc_info=True)
+            logger.warning(
+                "backfill failed for %s; starting with empty buffer",
+                symbol, exc_info=True,
+            )
+    task = asyncio.create_task(manager.run(), name=f"candle-manager-{symbol}")
+    return SymbolEntry(manager=manager, task=task, rest=rest)
 
-    app.state.candle_manager = manager
-    task = asyncio.create_task(manager.run())
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    if "STRATEGY_SYMBOL" in os.environ and "STRATEGY_SYMBOLS" not in os.environ:
+        logger.warning(
+            "STRATEGY_SYMBOL is deprecated; use STRATEGY_SYMBOLS (plural) "
+            "with a comma-separated whitelist. Ignoring STRATEGY_SYMBOL."
+        )
+
+    symbols = parse_symbols(os.environ.get("STRATEGY_SYMBOLS"))
+    backfill_hours = int(os.environ.get("BINANCE_BACKFILL_HOURS", "1"))
+
+    buckets = await _resolve_bucket_sizes(os.environ, symbols)
+    for sym in symbols:
+        logger.info("bucket_size for %s: %s", sym, buckets[sym])
+
+    entries = await asyncio.gather(
+        *(_init_symbol(os.environ, sym, backfill_hours, buckets[sym]) for sym in symbols)
+    )
+    registry = SymbolRegistry()
+    for sym, entry in zip(symbols, entries, strict=True):
+        registry.add(sym, entry=entry)
+
+    app.state.symbol_registry = registry
+
     try:
         yield
     finally:
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
-        if rest is not None:
-            await rest.aclose()
+        for entry in registry:
+            if entry.task is not None:
+                entry.task.cancel()
+        for entry in registry:
+            if entry.task is not None:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await entry.task
+            if entry.rest is not None:
+                await entry.rest.aclose()
 
 
 app = FastAPI(title="strategy-api", lifespan=lifespan)
@@ -83,3 +192,4 @@ app.add_middleware(
 )
 app.include_router(health_router)
 app.include_router(candles_router)
+app.include_router(symbols_router)

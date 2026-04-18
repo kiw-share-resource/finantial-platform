@@ -1,7 +1,7 @@
 'use client'
 
 import ReactECharts from 'echarts-for-react'
-import { aggregateVolumeProfile } from './volumeProfile'
+import { aggregateVolumeProfile, bucketDecimals } from './volumeProfile'
 import type { FPCandle } from './types'
 
 export interface VolumeProfileChartProps {
@@ -25,40 +25,50 @@ export function buildVolumeProfileOption(
   } = {},
 ): Record<string, unknown> {
   const bucketSize = opts.bucketSize ?? 10
+  const decimals = bucketDecimals(bucketSize)
   const buckets = aggregateVolumeProfile(candles, bucketSize)
 
-  // Build a dense category axis from priceMin..priceMax (stepping by
-  // bucketSize) so every row aligns with a fixed price. Bars are filled
-  // in only for buckets that have volume; the rest stay empty.
+  // Index buckets by integer step (price / bucketSize) so lookups stay
+  // stable even when the bucket size is fractional (e.g. 0.20 → FP drift
+  // would make a price-keyed map miss).
   const priceMin = opts.priceMin
   const priceMax = opts.priceMax
-  const askByPrice = new Map<number, number>()
-  const bidByPrice = new Map<number, number>()
+  const byStep = new Map<number, { ask: number; bid: number }>()
   for (const b of buckets) {
-    askByPrice.set(b.price, b.ask)
-    bidByPrice.set(b.price, b.bid)
+    byStep.set(b.step, { ask: b.ask, bid: b.bid })
   }
 
-  // Pick the axis range: use explicit min/max when provided, else span
-  // just the observed buckets. Empty-in, empty-out.
   const categories: string[] = []
   const askData: number[] = []
   const bidData: number[] = []
+  const usdByIndex: number[] = []
   if (candles.length > 0 || (priceMin !== undefined && priceMax !== undefined)) {
-    let axisLo: number
-    let axisHi: number
+    let stepLo: number
+    let stepHi: number
     if (priceMin !== undefined && priceMax !== undefined) {
-      axisLo = Math.floor(priceMin / bucketSize) * bucketSize
-      axisHi = Math.ceil(priceMax / bucketSize) * bucketSize
+      stepLo = Math.floor(priceMin / bucketSize)
+      stepHi = Math.ceil(priceMax / bucketSize)
     } else {
-      axisLo = buckets[0].price
-      axisHi = buckets[buckets.length - 1].price
+      stepLo = buckets[0].step
+      stepHi = buckets[buckets.length - 1].step
     }
-    for (let p = axisLo; p <= axisHi; p += bucketSize) {
-      categories.push(String(p))
-      askData.push(askByPrice.get(p) ?? 0)
-      bidData.push(bidByPrice.get(p) ?? 0)
+    for (let s = stepLo; s <= stepHi; s++) {
+      const price = s * bucketSize
+      categories.push(price.toFixed(decimals))
+      const entry = byStep.get(s)
+      const ask = entry?.ask ?? 0
+      const bid = entry?.bid ?? 0
+      askData.push(ask)
+      bidData.push(bid)
+      usdByIndex.push((ask + bid) * price)
     }
+  }
+
+  function formatUsd(n: number): string {
+    if (!Number.isFinite(n) || n <= 0) return ''
+    if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M'
+    if (n >= 1e3) return (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K'
+    return Math.round(n).toString()
   }
 
   return {
@@ -93,8 +103,7 @@ export function buildVolumeProfileOption(
         show: true,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         formatter: (_value: string, index: number) => {
-          const total = (askData[index] ?? 0) + (bidData[index] ?? 0)
-          return total > 0 ? Math.round(total).toString() : ''
+          return formatUsd(usdByIndex[index] ?? 0)
         },
         fontSize: 9,
         color: '#bbb',
