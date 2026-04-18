@@ -1,43 +1,55 @@
 import Link from 'next/link'
 
-const SECTION_STYLE: React.CSSProperties = {
-  border: '1px solid #2a2a2a',
-  borderRadius: 6,
-  padding: 16,
-  marginBottom: 12,
-  background: '#0f0f0f',
+// -----------------------------------------------------------------------------
+// Design tokens
+// -----------------------------------------------------------------------------
+
+const COLORS = {
+  bg: '#0a0a0a',
+  surface: '#111111',
+  surfaceAlt: '#161616',
+  border: '#232323',
+  borderMuted: '#1a1a1a',
+  text: '#e8e6e1',
+  textMuted: '#8a857e',
+  textDim: '#5a554f',
+  accent: '#4fdb9f',
+  warn: '#ff8078',
+  info: '#8ab4f8',
+  amber: '#e8c15a',
+} as const
+
+const TYPE = {
+  h1: { fontSize: 32, fontWeight: 300, letterSpacing: '-0.02em', lineHeight: 1.2, margin: 0, color: COLORS.text },
+  h2: { fontSize: 18, fontWeight: 500, letterSpacing: '-0.01em', lineHeight: 1.3, margin: 0, color: COLORS.text },
+  h3: { fontSize: 15, fontWeight: 600, lineHeight: 1.35, margin: 0, color: COLORS.text },
+  eyebrow: {
+    fontSize: 10,
+    textTransform: 'uppercase' as const,
+    letterSpacing: '0.12em',
+    color: COLORS.textMuted,
+    fontWeight: 500,
+  },
+  body: { fontSize: 13.5, lineHeight: 1.65, color: COLORS.text, margin: 0 },
+  bodyMuted: { fontSize: 13, lineHeight: 1.65, color: COLORS.textMuted, margin: 0 },
+  small: { fontSize: 12, lineHeight: 1.55, color: COLORS.textMuted, margin: 0 },
+  mono: {
+    fontSize: 12.5,
+    lineHeight: 1.65,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    color: COLORS.text,
+    margin: 0,
+  },
 }
 
-const HEADING: React.CSSProperties = { fontSize: 15, margin: '0 0 8px', color: '#eee' }
-const SUB: React.CSSProperties = { fontSize: 12, color: 'var(--text-muted, #8a8276)', marginTop: 6, lineHeight: 1.6 }
-const TAG: React.CSSProperties = {
-  display: 'inline-block',
-  fontSize: 9,
-  textTransform: 'uppercase',
-  letterSpacing: 1,
-  padding: '2px 6px',
-  borderRadius: 3,
-  marginRight: 6,
-}
-const GREEN_TAG: React.CSSProperties = { ...TAG, background: '#0e2e26', color: '#4fdb9f' }
-const RED_TAG: React.CSSProperties = { ...TAG, background: '#2e1414', color: '#ff8078' }
-const BLUE_TAG: React.CSSProperties = { ...TAG, background: '#142838', color: '#8ab4f8' }
-const AMBER_TAG: React.CSSProperties = { ...TAG, background: '#2a2210', color: '#e8c15a' }
-
-const EXAMPLE_BOX: React.CSSProperties = {
-  marginTop: 10,
-  padding: '10px 12px',
-  background: '#161410',
-  border: '1px solid #2a2614',
-  borderRadius: 4,
-  fontSize: 12,
-  color: '#c9bda0',
-  lineHeight: 1.65,
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-}
+// -----------------------------------------------------------------------------
+// Data
+// -----------------------------------------------------------------------------
 
 interface Indicator {
+  id: string
   name: string
+  oneLiner: string
   chartElement: string
   what: string
   howToIdentify: string
@@ -48,116 +60,142 @@ interface Indicator {
 
 const INDICATORS: Indicator[] = [
   {
+    id: 'footprint-cells',
     name: 'Footprint cells (Bid × Ask)',
-    chartElement: 'Each rectangle inside a candle column — `15 × 24` format shows bid volume on the left, ask volume on the right.',
-    what: 'One cell per price bucket. Left number = volume sold at that price (aggressors hit the bid). Right number = volume bought at that price (aggressors lifted the ask). Green cell when ask > bid (buyers strong), red when bid > ask (sellers strong).',
+    oneLiner: 'The bid/ask volume at every price inside every candle.',
+    chartElement:
+      'Each rectangle inside a candle column — `15 × 24` format shows bid volume on the left, ask volume on the right.',
+    what:
+      'One cell per price bucket. Left number = volume sold at that price (aggressors hit the bid). Right number = volume bought at that price (aggressors lifted the ask). Green when ask > bid, red when bid > ask.',
     howToIdentify:
-      'Look at the two numbers inside each cell. If the RIGHT number (ask) is visibly bigger → green tint → buyers pressed. If the LEFT number (bid) is bigger → red tint → sellers pressed. The bigger the difference between the two, the stronger the sentiment. Cells where one side is near-zero while the other is large = extreme one-way flow.',
+      'Compare the two numbers in each cell. RIGHT bigger → green tint → buyers pressed. LEFT bigger → red tint → sellers pressed. The larger the difference, the stronger the sentiment. Near-zero on one side with a big number on the other = extreme one-way flow.',
     example:
-      'Cell at price 65,020 shows `8 × 47` → 8 contracts sold (bid), 47 bought (ask) — ratio ~6:1 buyers. Cell tint is medium green. The next candle\'s cell at the same price shows `3 × 52` — buyers still dominant. Two consecutive buyer-dominated cells at 65,020 = building support. Bias: look for a long entry on the next retest of 65,020.',
+      'Cell at 65,020 shows `8 × 47` — 6:1 buyers. Next candle\'s 65,020 cell shows `3 × 52` — still buyer dominant. Two buyer-dominated cells at the same level = building support. Bias: long on the next retest.',
     profit:
-      'Cells where ask ≫ bid mark accumulation — support candidates. Cells where bid ≫ ask mark distribution — resistance candidates. Enter in the direction of dominance when price retests the level.',
+      'Cells where ask ≫ bid mark accumulation (support candidates). Cells where bid ≫ ask mark distribution (resistance candidates). Enter in the direction of dominance when price retests the level.',
     loss:
       'A single imbalanced cell is noise. Trading off one cell without price-structure confirmation loses often. Single imbalances can also be stop-runs that immediately reverse.',
   },
   {
+    id: 'hvn',
     name: 'High Volume Node (HVN)',
-    chartElement: 'The black-outlined cell inside a candle — the price bucket with the most total volume that minute.',
-    what: 'Marks the price level where the most trades happened in that interval. Represents where participants were most willing to transact.',
+    oneLiner: 'The most-traded price inside a single candle.',
+    chartElement: 'The black-outlined cell inside a candle — the price bucket with the most total volume.',
+    what:
+      'Marks the price where most trades happened that interval. Represents where participants were most willing to transact. Aligned HVNs across consecutive candles form strong S/R zones.',
     howToIdentify:
-      'Scan each candle column for exactly ONE cell with a thick black border — that\'s the HVN for that candle. Then look horizontally: if the same price row has black-outlined cells across 2+ adjacent candles, you\'ve found an "aligned HVN" (a Double/Triple Node) — a much stronger S/R zone. Also cross-check against the volume profile on the left: the longest bar = the session-wide HVN (Point of Control).',
+      'Each candle has one cell with a thick black border — that\'s the HVN. Look horizontally: if the same price row has black-outlined cells across 2+ adjacent candles, you have an aligned HVN. Cross-check the volume profile on the left: the longest bar is the session-wide Point of Control.',
     example:
-      'Candles at 10:03, 10:04, 10:05 all have their black-outlined HVN cell at price 65,000 — three consecutive candles chose the same HVN price. That\'s a Triple Node → strong support. When price pulls back to 65,000 at 10:08, take a long with stop just below the low of the HVN candles.',
+      'Candles at 10:03, 10:04, 10:05 all have their HVN at 65,000 — a Triple Node. Strong support. Price pulls back to 65,000 at 10:08: long entry, stop just below the HVN candles\' low.',
     profit:
-      'HVNs act as magnets — price tends to return to them. When HVNs align across adjacent candles at the same price, they form strong support/resistance zones. Fade moves away from aligned HVNs; buy/sell bounces at them.',
+      'HVNs act as magnets — price tends to return to them. Aligned HVNs form strong S/R zones. Fade moves away from aligned HVNs; buy/sell bounces at them.',
     loss:
-      'A standalone HVN can be a liquidity-grab followed by a reversal — institutions dumping into retail bids. Avoid trading a single HVN without adjacent-candle alignment or other confluence.',
+      'A standalone HVN can be a liquidity-grab before a reversal. Avoid trading a single HVN without adjacent-candle alignment or other confluence.',
   },
   {
-    name: 'Stacked imbalance (bright cells)',
-    chartElement: 'Cells rendered in bright green (`#4fdb9f`) or bright red (`#ff8078`) at 90% opacity, when one side is ≥ 3× the other.',
-    what: 'When one side of the order flow dominates a cell by 3:1 or more, the cell highlights. 3+ stacked imbalance cells in a row = one side in total control.',
-    howToIdentify:
-      'Bright-green or bright-red cells stand out from the muted default palette — they look almost neon. Then check if 3 or more such cells line up VERTICALLY in one candle (that\'s a stacked imbalance). Stack direction matters: bright-green cells stacking upward from the candle\'s low = aggressive buying; bright-red cells stacking downward from the high = aggressive selling.',
-    example:
-      'Candle at 11:15 has 4 bright-green cells stacked contiguously from 65,080 up to 65,120, each showing `5 × 60` or similar (≥12:1 ask dominance). Aggressive buyers ripped through every level. The next candle opens at 65,125 — enter long on that open, target the next resistance, stop back inside the stack at 65,080.',
-    profit:
-      'Early trend initiation — stacked bright-green cells at the start of an up-move confirm aggressive buyer control. Enter with the trend before it extends. Also strong reversal confirmation when stacks appear near a major level.',
-    loss:
-      'Stacked imbalances at trend extremes can be exhaustion — the last aggressive buyers/sellers getting trapped before a reversal. Buying a stacked-green setup at resistance often ends with the move failing immediately.',
-  },
-  {
-    name: 'Volume Profile (left column)',
+    id: 'stacked-imbalance',
+    name: 'Stacked imbalance',
+    oneLiner: '3+ adjacent cells with 3:1+ dominance — one side in total control.',
     chartElement:
-      'Horizontal bars on the left — green (ask) on top of red (bid) per price bucket — aggregated across all visible candles. Numbers on the far left show the total volume at each price.',
-    what: 'Sums every cell across the visible window, so you see which prices received the most trade activity across the whole session (not just one candle).',
+      'Cells rendered in bright neon green or red at 90% opacity when one side is ≥ 3× the other.',
+    what:
+      'When one side of the order flow dominates a cell by 3:1+, the cell highlights. Three or more stacked imbalance cells in a row = one side in complete control of the level.',
     howToIdentify:
-      'Find the LONGEST bar in the profile — that\'s the Point of Control (POC), the most-traded price. Look for PEAKS (local maxima) — those are High Volume Nodes. Look for GAPS or very short bars — those are Low Volume Nodes (LVN). Check the color split on each bar: mostly green = buyers dominated that price, mostly red = sellers dominated. Cross-check the totals on the left with the footprint cells — the profile bar at a price equals the SUM of every cell at that price across all visible candles.',
+      'Bright neon cells stand out from muted defaults. 3+ such cells stacked vertically and contiguously in one candle = stacked imbalance. Direction matters: green stacking upward from the low = aggressive buying; red stacking downward from the high = aggressive selling.',
     example:
-      'Profile shows a long bar at 65,050 (total 1,840 — by far the longest) — that\'s the POC. Right above it, the bar at 65,120 is tiny (total 95) — an LVN. Implication: price spent most of its time "accepted" at 65,050, but flew through 65,120. When price is above 65,120 and retraces, expect it to snap down fast through the LVN back toward 65,050.',
+      'Candle at 11:15 has 4 bright-green cells from 65,080 up to 65,120, each `5 × 60`-ish (≥12:1 ask dominance). Next candle opens 65,125: long that open, target next resistance, stop inside the stack at 65,080.',
     profit:
-      'Longest bar = Point of Control (POC) — the most-traded price. Use POC as a fair-value anchor — price tends to return to it. Regions of short/thin bars = low-volume nodes (LVN); price moves through them fast — set targets past LVNs for quick profits.',
+      'Early trend initiation. Stacked bright-green cells confirm aggressive buyer control; enter with the trend. Strong reversal confirmation when stacks appear near a major level.',
     loss:
-      'Profile is backward-looking. Volume clusters from yesterday may not hold today if the fundamental regime changed. Buying into a POC during a strong trend reversal = catching a falling knife.',
+      'Stacks at trend extremes = exhaustion — the last aggressors getting trapped before a reversal. Buying a stacked-green setup at resistance often ends with the move failing immediately.',
   },
   {
+    id: 'volume-profile',
+    name: 'Volume Profile',
+    oneLiner: 'Where price spent its time — aggregated volume per price across the window.',
+    chartElement:
+      'Horizontal bars on the left — green (ask) + red (bid) per price bucket — aggregated across all visible candles. Totals on the far left.',
+    what:
+      'Sums every cell across the visible window. Shows which prices received the most activity across the whole session (not just one candle). The longest bar is the Point of Control (POC).',
+    howToIdentify:
+      'Longest bar = POC (most-traded price). Peaks = High Volume Nodes. Short bars or gaps = Low Volume Nodes (LVN). Color split on each bar tells you which side dominated that price level.',
+    example:
+      'Profile shows a long bar at 65,050 (total 1,840) — POC. Bar at 65,120 is tiny (total 95) — LVN. Price spent most of its time accepted at 65,050, flew through 65,120. When above 65,120 and retracing, expect a quick snap-back through the LVN toward 65,050.',
+    profit:
+      'POC is a fair-value anchor — price returns to it. Targets beyond LVNs execute fast (price moves through low-volume zones quickly).',
+    loss:
+      'Profile is backward-looking. Yesterday\'s clusters may not hold today if the regime changed. Buying POC during a strong trend reversal = catching a falling knife.',
+  },
+  {
+    id: 'delta',
     name: 'Delta (per candle)',
-    chartElement: 'The colored number directly under each candle column — e.g. `+42` (green) or `-18` (red).',
-    what: 'Sum of ask_vol − bid_vol across every level in that candle. Positive = net buyers dominant that minute. Negative = net sellers dominant.',
+    oneLiner: 'Net aggression for one candle: ask volume minus bid volume.',
+    chartElement: 'The colored number directly under each candle column — `+42` (green) or `−18` (red).',
+    what:
+      'Sum of ask − bid across every level in the candle. Positive = net buyers dominant that minute. Negative = net sellers dominant. Sign comparison vs price direction reveals health.',
     howToIdentify:
-      'Read the delta number\'s SIGN (green `+` = buyers won the minute, red `−` = sellers won). Compare delta SIGN vs price DIRECTION: if they agree (green candle + positive delta, or red candle + negative delta) → trend is healthy. If they disagree (green candle + negative delta = price up but sellers pressed) → absorption or weakness. Compare MAGNITUDE to total volume below: delta near zero on a big-volume candle = balanced fight.',
+      'Read the SIGN (green `+` = buyers won, red `−` = sellers won). Compare to the candle\'s price direction: matching = trend is healthy; mismatched = absorption / weakness. Check magnitude vs total volume: delta near zero on big volume = balanced fight.',
     example:
-      'Candle closes higher (green price candle) and delta reads `+280` → buyers were in control AND price moved up. Trend is clean; no hidden seller absorption. Contrast: if price closed higher but delta read `−180`, that\'s a warning — price went up even though sellers were aggressive, meaning a bigger passive buyer absorbed the sellers; reversal risk.',
+      'Green price candle + `+280` delta = clean up-move, buyers in control. Green price candle + `−180` delta = warning — price went up despite sellers, meaning a bigger passive buyer absorbed the sellers; reversal risk.',
     profit:
-      'Strong positive delta on a green candle confirms the up-move is real (buyers, not just stops hitting). Matching sign = trend is healthy.',
+      'Strong matching-sign delta confirms the move is real. Enter in the direction of alignment.',
     loss:
-      'High delta without price movement = absorption — aggressors are getting filled but price isn\'t going anywhere. That\'s the opposite side quietly absorbing all the aggression, and a reversal is often imminent.',
+      'High delta without price movement = absorption. Aggressors are getting filled but price isn\'t progressing; the opposite side is eating the flow and a reversal is often imminent.',
   },
   {
-    name: 'Total Volume (per candle)',
-    chartElement: 'The grey number under each candle (below the delta) — total trade volume for that minute.',
-    what: 'Sum of all trades in the candle. Context for how "real" the move was — low volume = noise; high volume = conviction.',
+    id: 'total-volume',
+    name: 'Total volume (per candle)',
+    oneLiner: 'How much activity the market saw that minute.',
+    chartElement: 'The grey number under each candle (below the delta).',
+    what:
+      'Sum of all trades in the candle. Context for how meaningful the move was — low volume = noise; high volume = conviction.',
     howToIdentify:
-      'Compare across candles: a candle whose volume number is 2–3× the recent average is a "volume spike" — usually at reversals or breakouts. A candle whose volume is tiny compared to neighbors = low participation, move can easily reverse. Always pair with delta: high volume + strong delta = conviction; high volume + flat delta = fight (no clear winner yet).',
+      'Compare across candles. A candle with 2–3× the recent average volume is a spike — usually at reversals or breakouts. Low-volume candles are easily reversed. Pair with delta: high volume + strong delta = conviction; high volume + flat delta = fight.',
     example:
-      'Recent candles average ~400 volume per minute. New candle prints 1,150 — a 2.9× spike. If that candle also closed green with delta `+620`, it\'s a conviction breakout — follow-through likely. If the same volume spike closed with delta near zero (`+12`), it\'s a battle candle — wait for the next 1–2 candles to reveal the winner.',
+      'Recent candles average ~400 volume. New candle prints 1,150 — 2.9× spike. Closes green with delta `+620`: conviction breakout, follow-through likely. Same spike with delta `+12`: battle candle, wait.',
     profit: 'Breakouts on high volume are more reliable than breakouts on low volume.',
     loss:
-      'High volume alone isn\'t directional — a huge volume bar with balanced delta tells you there\'s a fight; don\'t assume direction without further confirmation.',
+      'High volume alone isn\'t directional — a huge volume bar with balanced delta is a fight. Don\'t assume direction without confirmation.',
   },
   {
-    name: 'Cumulative Delta',
-    chartElement: 'The separate line panel below the footprint — green when rising, red when falling, dashed line at zero.',
-    what: 'Running sum of every candle\'s delta across the session. Tells you which side has been in control cumulatively over time — independent of price.',
-    howToIdentify:
-      'Follow the line\'s overall SLOPE, not individual points. Sustained green up-slope = cumulative buying pressure building. Sustained red down-slope = cumulative selling. Look for line CROSSINGS of the dashed zero line — those mark regime shifts between buyer-dominated and seller-dominated flow. Sharp vertical spikes = sudden large aggressors (institutional prints).',
-    example:
-      'Over 30 minutes the CumΔ line rises steadily from 0 to +1,250 (green the whole way) — buyers have been in cumulative control. Price pulls back 0.15% on the next candle but CumΔ only ticks down to +1,180 — buyers still net-positive. This pullback is likely a dip-buy opportunity, not a reversal; the underlying order flow hasn\'t flipped.',
-    profit:
-      'Rising cumulative delta during a pullback = buyers absorbing — continuation is likely. Use delta direction to confirm or reject price setups.',
-    loss:
-      'Divergences can persist for a long time before price finally follows. A rising cumulative delta while price falls is a warning of reversal, but can persist for hours and take you out on stop first.',
-  },
-  {
-    name: 'Delta Divergence (bottom panel)',
-    chartElement:
-      'The panel at the very bottom — blue price line on the left axis, green/red cumulative-delta line on the right axis. Watch when the lines trend opposite directions.',
+    id: 'cumulative-delta',
+    name: 'Cumulative delta',
+    oneLiner: 'Running sum of every candle\'s delta across the session.',
+    chartElement: 'The line panel below the footprint — green when rising, red when falling, dashed line at zero.',
     what:
-      'Price vs cumulative delta overlaid on one chart. A visual divergence alarm: when price moves up but cumΔ moves down (or vice versa), the move lacks order-flow support.',
+      'Tracks which side has been in control cumulatively over time — independent of price. The slope of the line, not any single point, is the signal.',
     howToIdentify:
-      'Draw a mental line through recent highs (or lows) on the PRICE curve, then do the same on the CUMULATIVE DELTA curve. If they slope the same way → aligned, no signal. If they slope oppositely → divergence. Classic patterns: price makes higher-high while cumΔ makes lower-high = bearish divergence; price makes lower-low while cumΔ makes higher-low = bullish divergence. Count at least 2 matching pivots before calling it a divergence — one pivot is noise.',
+      'Follow the SLOPE, not individual points. Sustained green up-slope = cumulative buying pressure. Red down-slope = cumulative selling. Zero-line crossings mark regime shifts. Sharp vertical spikes = sudden large aggressors.',
     example:
-      'Price prints a low at 64,850 (10:12), rallies, then prints a new lower low at 64,810 (10:24). Over the same span, CumΔ made a low of −420 at 10:12 but only reached −280 at 10:24 — a HIGHER low despite price going lower. Bullish divergence confirmed: aggressive selling was weaker on the second leg. Take a long at the next retest of 64,810 support, stop below 64,800, target the prior swing high.',
+      'Over 30 min CumΔ rises 0 → +1,250 (green throughout). Price pulls back 0.15%, CumΔ only dips to +1,180 — buyers still net-positive. This pullback is a dip-buy, not a reversal.',
     profit:
-      'Bullish divergence: price making new lows while cumΔ rises = hidden buying; high-probability long at the next support touch. Bearish divergence: price making new highs while cumΔ falls = hidden selling; high-probability short at the next resistance touch.',
+      'Rising cumulative delta during a pullback = buyers absorbing — continuation likely. Use direction to confirm or reject price setups.',
     loss:
-      'News spikes create fake divergences. A vicious news candle can reverse an apparent divergence in seconds, taking out tight stops. Wait for the divergence to resolve at a known level — don\'t trade it in the middle of a range.',
+      'Divergences can persist for a long time before price follows. A rising CumΔ while price falls warns of reversal but can persist for hours — tight stops get hit first.',
+  },
+  {
+    id: 'delta-divergence',
+    name: 'Delta divergence',
+    oneLiner: 'Price and cumulative delta moving in opposite directions — the reversal tell.',
+    chartElement:
+      'Bottom panel — blue price line (left axis) + green/red cumulative-delta line (right axis). Watch for opposing slopes.',
+    what:
+      'Price vs cumΔ overlaid on one chart. A visual divergence alarm: when they trend opposite directions, the price move lacks order-flow support.',
+    howToIdentify:
+      'Draw mental lines through recent pivots on PRICE and on CUMULATIVE DELTA. Same slope = aligned. Opposite slopes = divergence. Classic: price higher-high while cumΔ lower-high = bearish div. Price lower-low while cumΔ higher-low = bullish div. Need 2+ matching pivots; one pivot is noise.',
+    example:
+      'Price lows: 64,850 → 64,810 (lower low). Over the same span CumΔ: −420 → −280 (higher low). Bullish divergence confirmed. Long on the next retest of 64,810, stop below 64,800, target the prior swing high.',
+    profit:
+      'Bullish div at support or bearish div at resistance = high-probability reversal entry.',
+    loss:
+      'News spikes create fake divergences. Trading divergences mid-range (no S/R anchor) is low-probability. Wait for the divergence to resolve at a known level.',
   },
 ]
 
 interface Strategy {
+  id: string
   title: string
-  summary: string
+  oneLiner: string
   howToIdentify: string
   example: string
   setup: string[]
@@ -168,214 +206,472 @@ interface Strategy {
 
 const STRATEGIES: Strategy[] = [
   {
+    id: 'volume-cluster-pullback',
     title: 'Volume Cluster Pullback',
-    summary: 'Use heavy volume zones as support/resistance; enter on pullback.',
+    oneLiner: 'Use heavy volume zones as S/R; enter on pullback.',
     howToIdentify:
-      'In Volume mode, scan for a vertical run of cells with unusually large numbers (or a very long bar in the volume profile). The cluster should stand out from surrounding cells by at least 2× their magnitude. After the cluster forms, wait 1–2 candles for price to move away — then watch for a return toward the cluster price.',
+      'In Volume mode, scan for a vertical run of cells with numbers ≥ 2× surrounding cells (or a dominant bar in the profile). After the cluster forms, wait 1–2 candles for price to move away, then watch for a return toward the cluster.',
     example:
-      'Uptrend. At 14:30 a cluster forms at 65,000–65,020 with cells showing 280, 340, 290 in Volume mode (surrounding candles are averaging 80). Price rallies to 65,110 over the next 2 candles. At 14:33 price pulls back and touches 65,010 (the middle of the cluster). Enter long at 65,010, stop at 64,990 (below cluster), target 65,110 (recent high).',
+      'Uptrend. 14:30 cluster at 65,000–65,020 with cells 280, 340, 290 (surroundings ~80). Price rallies to 65,110 over 2 candles. 14:33 pulls back and touches 65,010. Long at 65,010, stop 64,990, target 65,110.',
     setup: [
-      'Switch FootprintChart to Volume mode (single-number per cell).',
-      'Identify a cluster of dark/heavy cells at a price (likely an institutional entry area).',
+      'Switch FootprintChart to Volume mode.',
+      'Identify a cluster of dark/heavy cells at a price.',
       'Wait for price to move away by 1–2 candles, then return.',
     ],
     entry:
-      'Enter in the direction of the previous trend when price touches the cluster. Up-trend + cluster retest → Long. Down-trend → Short.',
+      'Enter in the direction of the prior trend when price touches the cluster. Up-trend + cluster retest → Long. Down-trend → Short.',
     wins: 'Institutions defend the level, price bounces, you ride the continuation.',
     loses:
-      'Price slices through the cluster without reaction → the level has already been consumed. Stop out quickly; don\'t add to a loser.',
+      'Price slices through the cluster without reaction → the level is already consumed. Stop out quickly; don\'t add to a loser.',
   },
   {
+    id: 'stacked-imbalance-breakout',
     title: 'Stacked-Imbalance Breakout',
-    summary: 'Follow directional control when 3+ adjacent cells show 3:1 imbalance.',
+    oneLiner: 'Follow directional control when 3+ adjacent cells show 3:1 imbalance.',
     howToIdentify:
-      'Inside a single candle, count 3 or more cells vertically that are rendered in BRIGHT green (or bright red) at high opacity — these are the 3:1+ imbalance cells. The stack must run contiguously (no neutral cell breaking the run). Bright-green stacks near the top of the candle or pushing through a level = breakout signal.',
+      'Inside one candle, 3+ cells vertically in bright green (or bright red) at high opacity, contiguous (no neutral cell breaking the run). Near or breaking a known level = breakout signal.',
     example:
-      'Price is ranging 64,950–65,050 for 20 minutes. At 09:47 a candle prints with 4 contiguous bright-green cells at 65,050, 65,060, 65,070, 65,080 — each cell shows `4 × 55` or similar. Aggressive buyers punched through the top of the range. Candle closes at 65,085. Enter long on the open of the 09:48 candle, stop at 65,040 (just below the stack), target 65,200 (measured-move projection).',
+      'Range 64,950–65,050 for 20 min. 09:47 candle prints 4 contiguous bright-green cells at 65,050 → 65,080, each `4 × 55`-ish. Closes at 65,085. Long on the 09:48 open, stop 65,040, target 65,200.',
     setup: [
       'Watch for bright-green cells stacking vertically at the top of a candle\'s range (or bright-red at the bottom).',
       'Confirm the imbalance appears AT or BREAKING a known level.',
     ],
-    entry:
-      'Enter on the close of the candle that completes the stack, in the direction of the dominant side.',
-    wins:
-      'The stack signals one side in total control; the move usually extends for several more candles.',
+    entry: 'Enter on the close of the candle that completes the stack, in the direction of the dominant side.',
+    wins: 'The stack signals one side in total control; the move usually extends for several candles.',
     loses:
-      'Stacked imbalances at trend extremes = exhaustion. If the stack appears after a big extended run, it\'s often the last aggressors trapped — fade the trend instead of following it.',
+      'Stacks at trend extremes = exhaustion. After a big extended run, stacks often mark the last trapped aggressors — fade the trend instead.',
   },
   {
+    id: 'absorption-at-sr',
     title: 'Absorption at S/R',
-    summary: 'Bilateral heavy volume at a level — buyers/sellers absorbing opposite aggression.',
+    oneLiner: 'Bilateral heavy volume at a level — a bigger player absorbing aggression.',
     howToIdentify:
-      'At a known support/resistance price, find a candle (or run of candles) where the cell at that level has LARGE numbers on BOTH sides (bid AND ask) — e.g. `180 × 165`. Volume is high but delta is near zero, and price isn\'t making progress past the level. That\'s absorption: aggressors are getting filled but a larger passive player is eating all their orders.',
+      'At a known S/R price, find a cell with LARGE numbers on BOTH sides (e.g. `180 × 165`). Volume is high, delta is near zero, price isn\'t progressing past the level.',
     example:
-      'Prior-day high at 65,200 — a strong resistance. Price rallies to 65,200 at 11:20. That candle\'s cell at 65,200 shows `240 × 265` (total 505 — massive). Delta on the candle is only `+25` despite that big volume. Price fails to close above 65,200. Absorption confirmed: short at 65,195 on the next candle\'s open, stop at 65,215, target 65,080.',
+      'Prior-day high 65,200 = resistance. 11:20 candle cell at 65,200 shows `240 × 265` (total 505); delta only `+25`. Price fails to close above. Short at 65,195 next candle, stop 65,215, target 65,080.',
     setup: [
-      'Identify a strong S/R zone (previous HVN, round number, prior day high/low).',
-      'As price approaches, watch the footprint cells at the level.',
-      'Look for unusually heavy volume on BOTH bid and ask simultaneously — the level is absorbing pressure.',
+      'Identify a strong S/R zone (prior HVN, round number, prior day H/L).',
+      'As price approaches, watch the footprint at the level.',
+      'Look for unusually heavy volume on BOTH bid and ask simultaneously.',
     ],
-    entry:
-      'Enter in the direction the level should hold (long at support, short at resistance) once absorption is confirmed.',
-    wins:
-      'Absorber exhausts the aggressor; price rejects the level and reverses strongly.',
+    entry: 'Enter in the direction the level should hold (long at support, short at resistance) once absorption is confirmed.',
+    wins: 'Absorber exhausts the aggressor; price rejects the level and reverses strongly.',
     loses:
-      'Absorption fails when the aggressor is deeper than the absorber — level breaks and move accelerates through. Stops must be placed just beyond the level.',
+      'Absorption fails when the aggressor is deeper than the absorber — level breaks and accelerates through. Stops must be just beyond the level.',
   },
   {
+    id: 'cumdelta-divergence',
     title: 'Cumulative-Delta Divergence',
-    summary: 'Price makes new extreme, cumΔ does not — reversal setup.',
+    oneLiner: 'Price makes a new extreme, cumΔ does not — reversal setup.',
     howToIdentify:
-      'On the bottom DeltaDivergence panel, draw mental lines through the recent highs (or lows) on the blue PRICE line AND on the green/red CUMULATIVE DELTA line. Bearish divergence: price makes higher-high, cumΔ makes lower-high (two matching pivots on each required). Bullish divergence: price makes lower-low, cumΔ makes higher-low. Wait for the divergence to complete near a known level; don\'t trade divergences in the middle of a range.',
+      'Lines through pivots on the blue PRICE line and the green/red CUMULATIVE DELTA line. Bearish: price higher-high + cumΔ lower-high. Bullish: price lower-low + cumΔ higher-low. Require 2+ matching pivots; wait for a known level.',
     example:
-      'Bearish div: price makes a swing high at 65,180 (CumΔ reads +1,400), pulls back, then rallies to a NEW high of 65,220 — but CumΔ only reaches +1,180 on that move (lower high). Bearish divergence confirmed near the prior-day high (resistance confluence). Short at 65,210 on the next weak candle, stop at 65,240, target 65,080.',
+      'Price swings: high 65,180 (cumΔ +1,400) → pullback → new high 65,220 but cumΔ only +1,180 (lower high). Bearish divergence at prior-day high. Short 65,210 on the next weak candle, stop 65,240, target 65,080.',
     setup: [
-      'Watch the bottom DeltaDivergenceChart panel.',
-      'Price line makes a new high (or low) within a few candles.',
-      'Cumulative-delta line does NOT make the corresponding new high (or low) — divergence confirmed.',
+      'Watch the bottom divergence panel.',
+      'Price line makes a new high (or low).',
+      'CumΔ line does NOT make a matching new high (or low).',
     ],
-    entry:
-      'Enter in the direction of the divergence (fading the price extreme) at the next touch of a support/resistance level.',
-    wins:
-      'Smart-money positioning opposite retail flow — reversal catches trapped traders and delivers quick PnL.',
+    entry: 'Enter in the direction of the divergence (fading the price extreme) at the next touch of a S/R level.',
+    wins: 'Smart money is positioned opposite retail; reversal catches trapped traders.',
     loses:
-      'Divergences without a structural level are low-probability. Divergences during news spikes are unreliable. Also: delta can diverge for hours — use tight invalidation, not wide stops.',
+      'Divergences without structural level are low-probability. News-spike divergences are unreliable. Delta can diverge for hours — use tight invalidation.',
   },
 ]
 
+// -----------------------------------------------------------------------------
+// Reusable UI bits
+// -----------------------------------------------------------------------------
+
+interface PillProps {
+  tone: 'accent' | 'warn' | 'info' | 'amber' | 'muted'
+  children: React.ReactNode
+}
+
+function Pill({ tone, children }: PillProps) {
+  const map: Record<PillProps['tone'], { bg: string; fg: string }> = {
+    accent: { bg: '#0e2e26', fg: COLORS.accent },
+    warn: { bg: '#2e1414', fg: COLORS.warn },
+    info: { bg: '#142838', fg: COLORS.info },
+    amber: { bg: '#2a2210', fg: COLORS.amber },
+    muted: { bg: '#1c1c1c', fg: COLORS.textMuted },
+  }
+  const { bg, fg } = map[tone]
+  return (
+    <span
+      style={{
+        display: 'inline-block',
+        fontSize: 9.5,
+        textTransform: 'uppercase',
+        letterSpacing: '0.1em',
+        fontWeight: 600,
+        padding: '3px 7px',
+        borderRadius: 3,
+        background: bg,
+        color: fg,
+        lineHeight: 1.4,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {children}
+    </span>
+  )
+}
+
+interface FieldProps {
+  label: string
+  tone: PillProps['tone']
+  children: React.ReactNode
+}
+
+function Field({ label, tone, children }: FieldProps) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 12, marginTop: 10 }}>
+      <div style={{ paddingTop: 2 }}>
+        <Pill tone={tone}>{label}</Pill>
+      </div>
+      <div style={TYPE.bodyMuted}>{children}</div>
+    </div>
+  )
+}
+
+interface ExampleBoxProps {
+  children: React.ReactNode
+}
+
+function ExampleBox({ children }: ExampleBoxProps) {
+  return (
+    <div
+      style={{
+        marginTop: 14,
+        padding: '12px 14px',
+        background: '#141108',
+        border: `1px solid ${COLORS.border}`,
+        borderLeft: `2px solid ${COLORS.amber}`,
+        borderRadius: 4,
+      }}
+    >
+      <div style={{ marginBottom: 6 }}>
+        <Pill tone="amber">Example</Pill>
+      </div>
+      <div style={TYPE.mono}>{children}</div>
+    </div>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Page
+// -----------------------------------------------------------------------------
+
 export default function OrderFlowGuidePage() {
   return (
-    <section style={{ maxWidth: 960, margin: '0 auto', padding: '16px 0' }}>
-      <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
-        ← strategy
-      </Link>
+    <section style={{ maxWidth: 1180, margin: '0 auto', padding: '16px 24px 64px' }}>
+      {/* Breadcrumb */}
+      <nav
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '8px 0',
+        }}
+      >
+        <Link href="/strategy" style={{ ...TYPE.small, color: COLORS.textMuted, textDecoration: 'none' }}>
+          ← strategy
+        </Link>
+        <Link
+          href="/strategy/BTCUSDT"
+          style={{ ...TYPE.small, color: COLORS.info, textDecoration: 'none' }}
+        >
+          Open live chart →
+        </Link>
+      </nav>
 
-      <div style={{ margin: '12px 0 24px' }}>
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>
-          Strategy · Order Flow
-        </div>
-        <h1 style={{ fontSize: 26, margin: '4px 0 6px' }}>Order Flow — Guide</h1>
-        <p style={{ fontSize: 14, color: 'var(--text-muted)', maxWidth: 700, lineHeight: 1.6 }}>
-          Everything on the live chart explained: what each indicator is, how it makes money, and how it loses
-          money. Source material from{' '}
+      {/* Hero */}
+      <header style={{ padding: '40px 0 32px', borderBottom: `1px solid ${COLORS.borderMuted}` }}>
+        <div style={{ ...TYPE.eyebrow, marginBottom: 10 }}>Strategy · Order Flow</div>
+        <h1 style={TYPE.h1}>Order Flow Guide</h1>
+        <p style={{ ...TYPE.bodyMuted, marginTop: 12, maxWidth: 640 }}>
+          Everything on the live chart, explained. Each indicator has a concrete identification
+          rule, a worked example, and a clear picture of how it makes money and how it loses.
+        </p>
+        <p style={{ ...TYPE.small, marginTop: 10, maxWidth: 640 }}>
+          Source:{' '}
           <a
             href="https://www.trader-dale.com/beginners-guide-to-order-flow-part-1-what-is-order-flow/"
             target="_blank"
             rel="noreferrer"
-            style={{ color: '#8ab4f8' }}
+            style={{ color: COLORS.info }}
           >
-            Trader Dale — Parts 1–3
-          </a>
-          .
+            Trader Dale — Beginners Guide to Order Flow
+          </a>{' '}
+          (Parts 1–3).
         </p>
-        <Link
-          href="/strategy/BTCUSDT"
-          style={{
-            display: 'inline-block',
-            marginTop: 10,
-            padding: '6px 12px',
-            border: '1px solid #26a69a',
-            borderRadius: 4,
-            fontSize: 12,
-            color: '#26a69a',
-            textDecoration: 'none',
-          }}
-        >
-          Open live chart →
-        </Link>
-      </div>
+      </header>
 
-      <h2 style={{ fontSize: 18, margin: '24px 0 12px' }}>Indicators on the chart</h2>
-      {INDICATORS.map((ind) => (
-        <div key={ind.name} style={SECTION_STYLE}>
-          <h3 style={HEADING}>{ind.name}</h3>
-          <p style={{ ...SUB, fontStyle: 'italic' }}>{ind.chartElement}</p>
-          <p style={SUB}>{ind.what}</p>
-          <p style={SUB}>
-            <span style={BLUE_TAG}>How to identify</span>
-            {ind.howToIdentify}
-          </p>
-          <div style={EXAMPLE_BOX}>
-            <span style={{ ...AMBER_TAG, marginBottom: 6, display: 'inline-block' }}>Example</span>
-            <div>{ind.example}</div>
-          </div>
-          <p style={SUB}>
-            <span style={GREEN_TAG}>Profits when</span>
-            {ind.profit}
-          </p>
-          <p style={SUB}>
-            <span style={RED_TAG}>Loses when</span>
-            {ind.loss}
-          </p>
-        </div>
-      ))}
-
-      <h2 style={{ fontSize: 18, margin: '32px 0 12px' }}>Trading strategies</h2>
-      {STRATEGIES.map((s) => (
-        <div key={s.title} style={SECTION_STYLE}>
-          <h3 style={HEADING}>{s.title}</h3>
-          <p style={SUB}>{s.summary}</p>
-          <p style={SUB}>
-            <span style={BLUE_TAG}>How to identify</span>
-            {s.howToIdentify}
-          </p>
-          <div style={EXAMPLE_BOX}>
-            <span style={{ ...AMBER_TAG, marginBottom: 6, display: 'inline-block' }}>Example</span>
-            <div>{s.example}</div>
-          </div>
-          <p style={{ ...SUB, fontWeight: 600, marginTop: 10 }}>Setup</p>
-          <ol style={{ ...SUB, paddingLeft: 20, margin: 0 }}>
-            {s.setup.map((line, i) => (
-              <li key={i} style={{ marginBottom: 4 }}>
-                {line}
-              </li>
-            ))}
-          </ol>
-          <p style={{ ...SUB, fontWeight: 600, marginTop: 10 }}>Entry</p>
-          <p style={SUB}>{s.entry}</p>
-          <p style={SUB}>
-            <span style={GREEN_TAG}>Wins</span>
-            {s.wins}
-          </p>
-          <p style={SUB}>
-            <span style={RED_TAG}>Loses</span>
-            {s.loses}
-          </p>
-        </div>
-      ))}
-
+      {/* Main grid: sticky TOC + content */}
       <div
         style={{
-          ...SECTION_STYLE,
-          borderColor: '#3a2a14',
-          background: '#1f1108',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)',
+          gap: 48,
           marginTop: 32,
         }}
       >
-        <h3 style={HEADING}>General principles (don't skip)</h3>
-        <ul style={{ ...SUB, paddingLeft: 20 }}>
-          <li>
-            <strong>Confluence is critical.</strong> Never trade a single indicator. Combine order-flow signals
-            with price structure (support/resistance, broken levels, prior day H/L).
-          </li>
-          <li>
-            <strong>Context matters.</strong> The same pattern means opposite things at support vs resistance, or
-            at trend start vs trend end.
-          </li>
-          <li>
-            <strong>Order flow leads price.</strong> Delta, imbalance, and absorption often show the winning side
-            before the candle closes — use that edge for early entries, but validate.
-          </li>
-          <li>
-            <strong>Absorption beats aggression at levels.</strong> Heavy volume that doesn't move price = a
-            bigger player absorbing. Absorption at a level = reversal probability.
-          </li>
-          <li>
-            <strong>Size your stops, not your conviction.</strong> Even great order-flow setups fail. Position
-            size and stop placement determine survival; indicators only determine edge.
-          </li>
-        </ul>
+        <Toc />
+        <main style={{ minWidth: 0 }}>
+          <Section id="indicators" eyebrow="Part 1" title="Indicators on the chart">
+            <p style={{ ...TYPE.bodyMuted, marginBottom: 20 }}>
+              Eight readings drawn directly from the order flow. Each is a single, concrete
+              observation — combine two or more before acting.
+            </p>
+            {INDICATORS.map((ind) => (
+              <IndicatorCard key={ind.id} ind={ind} />
+            ))}
+          </Section>
+
+          <Section id="strategies" eyebrow="Part 2" title="Trading strategies">
+            <p style={{ ...TYPE.bodyMuted, marginBottom: 20 }}>
+              Four setups that combine indicators into repeatable trades. Each lists identification,
+              a worked example, explicit setup steps, and the entry rule.
+            </p>
+            {STRATEGIES.map((s) => (
+              <StrategyCard key={s.id} s={s} />
+            ))}
+          </Section>
+
+          <Section id="principles" eyebrow="Part 3" title="General principles">
+            <ul style={{ ...TYPE.body, paddingLeft: 20, lineHeight: 1.85, marginTop: 8 }}>
+              <li>
+                <strong>Confluence is critical.</strong> Never trade one signal — combine order flow
+                with price structure (support/resistance, broken levels, prior day H/L).
+              </li>
+              <li>
+                <strong>Context changes meaning.</strong> The same pattern is opposite signals at
+                support vs resistance, or at trend start vs trend end.
+              </li>
+              <li>
+                <strong>Order flow leads price.</strong> Delta, imbalance, and absorption often show
+                the winning side before the candle closes — use it for early entries, but validate.
+              </li>
+              <li>
+                <strong>Absorption beats aggression at levels.</strong> Heavy volume that
+                doesn&apos;t move price = a bigger player absorbing. Absorption at a level =
+                reversal probability.
+              </li>
+              <li>
+                <strong>Size your stops, not your conviction.</strong> Even great order-flow setups
+                fail. Position size and stop placement determine survival; indicators only create
+                edge.
+              </li>
+            </ul>
+          </Section>
+
+          <footer
+            style={{
+              marginTop: 56,
+              paddingTop: 24,
+              borderTop: `1px solid ${COLORS.borderMuted}`,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span style={TYPE.small}>Got it? Try it on the live chart.</span>
+            <Link
+              href="/strategy/BTCUSDT"
+              style={{
+                padding: '8px 16px',
+                border: `1px solid ${COLORS.accent}`,
+                borderRadius: 4,
+                fontSize: 12,
+                fontWeight: 500,
+                color: COLORS.accent,
+                textDecoration: 'none',
+              }}
+            >
+              Open live chart →
+            </Link>
+          </footer>
+        </main>
       </div>
     </section>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Layout components
+// -----------------------------------------------------------------------------
+
+function Toc() {
+  return (
+    <aside
+      style={{
+        position: 'sticky',
+        top: 16,
+        alignSelf: 'start',
+        paddingTop: 4,
+      }}
+    >
+      <div style={{ ...TYPE.eyebrow, marginBottom: 12 }}>On this page</div>
+      <nav style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <TocGroup title="Indicators" items={INDICATORS.map((i) => ({ id: i.id, label: i.name }))} />
+        <TocGroup title="Strategies" items={STRATEGIES.map((s) => ({ id: s.id, label: s.title }))} />
+        <TocGroup title="Principles" items={[{ id: 'principles', label: 'General principles' }]} />
+      </nav>
+    </aside>
+  )
+}
+
+function TocGroup({ title, items }: { title: string; items: { id: string; label: string }[] }) {
+  return (
+    <div>
+      <div
+        style={{
+          fontSize: 11,
+          fontWeight: 600,
+          color: COLORS.textMuted,
+          marginBottom: 8,
+          textTransform: 'uppercase',
+          letterSpacing: '0.08em',
+        }}
+      >
+        {title}
+      </div>
+      <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {items.map((it) => (
+          <li key={it.id}>
+            <a
+              href={`#${it.id}`}
+              style={{
+                fontSize: 12.5,
+                color: COLORS.textMuted,
+                textDecoration: 'none',
+                display: 'block',
+                padding: '2px 0',
+                borderLeft: `2px solid transparent`,
+                paddingLeft: 10,
+                marginLeft: -12,
+                lineHeight: 1.4,
+              }}
+            >
+              {it.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Section({
+  id,
+  eyebrow,
+  title,
+  children,
+}: {
+  id: string
+  eyebrow: string
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section id={id} style={{ marginBottom: 56, scrollMarginTop: 16 }}>
+      <header style={{ marginBottom: 20 }}>
+        <div style={{ ...TYPE.eyebrow, marginBottom: 6 }}>{eyebrow}</div>
+        <h2 style={TYPE.h2}>{title}</h2>
+      </header>
+      {children}
+    </section>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Card components
+// -----------------------------------------------------------------------------
+
+function IndicatorCard({ ind }: { ind: Indicator }) {
+  return (
+    <article
+      id={ind.id}
+      style={{
+        background: COLORS.surface,
+        border: `1px solid ${COLORS.border}`,
+        borderRadius: 6,
+        padding: '20px 22px',
+        marginBottom: 14,
+        scrollMarginTop: 16,
+      }}
+    >
+      <header style={{ marginBottom: 8 }}>
+        <h3 style={TYPE.h3}>{ind.name}</h3>
+        <p style={{ ...TYPE.bodyMuted, marginTop: 4, fontStyle: 'italic' }}>{ind.oneLiner}</p>
+      </header>
+      <p style={{ ...TYPE.small, fontStyle: 'italic', color: COLORS.textDim, marginTop: 8 }}>
+        {ind.chartElement}
+      </p>
+      <div style={{ marginTop: 16, borderTop: `1px solid ${COLORS.borderMuted}`, paddingTop: 6 }}>
+        <Field label="What" tone="muted">
+          {ind.what}
+        </Field>
+        <Field label="Identify" tone="info">
+          {ind.howToIdentify}
+        </Field>
+      </div>
+      <ExampleBox>{ind.example}</ExampleBox>
+      <div style={{ marginTop: 6 }}>
+        <Field label="Profit" tone="accent">
+          {ind.profit}
+        </Field>
+        <Field label="Loss" tone="warn">
+          {ind.loss}
+        </Field>
+      </div>
+    </article>
+  )
+}
+
+function StrategyCard({ s }: { s: Strategy }) {
+  return (
+    <article
+      id={s.id}
+      style={{
+        background: COLORS.surface,
+        border: `1px solid ${COLORS.border}`,
+        borderRadius: 6,
+        padding: '20px 22px',
+        marginBottom: 14,
+        scrollMarginTop: 16,
+      }}
+    >
+      <header style={{ marginBottom: 8 }}>
+        <h3 style={TYPE.h3}>{s.title}</h3>
+        <p style={{ ...TYPE.bodyMuted, marginTop: 4, fontStyle: 'italic' }}>{s.oneLiner}</p>
+      </header>
+      <div style={{ marginTop: 12, borderTop: `1px solid ${COLORS.borderMuted}`, paddingTop: 6 }}>
+        <Field label="Identify" tone="info">
+          {s.howToIdentify}
+        </Field>
+      </div>
+      <ExampleBox>{s.example}</ExampleBox>
+      <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: 12, marginTop: 14 }}>
+        <div style={{ paddingTop: 2 }}>
+          <Pill tone="muted">Setup</Pill>
+        </div>
+        <ol style={{ ...TYPE.bodyMuted, margin: 0, paddingLeft: 18, lineHeight: 1.7 }}>
+          {s.setup.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      </div>
+      <Field label="Entry" tone="muted">
+        {s.entry}
+      </Field>
+      <Field label="Wins" tone="accent">
+        {s.wins}
+      </Field>
+      <Field label="Loses" tone="warn">
+        {s.loses}
+      </Field>
+    </article>
   )
 }
