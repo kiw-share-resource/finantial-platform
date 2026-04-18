@@ -26,8 +26,11 @@ export function buildVolumeProfileOption(
 ): Record<string, unknown> {
   const bucketSize = opts.bucketSize ?? 10
   const buckets = aggregateVolumeProfile(candles, bucketSize)
-  const askData = buckets.map((b) => [b.ask, b.price])
-  const bidData = buckets.map((b) => [b.bid, b.price])
+  const maxVol = buckets.reduce((m, b) => Math.max(m, b.ask + b.bid), 0) || 1
+
+  // Custom series: each data point = [ask, bid, price].
+  // renderItem places the bar in value space using api.coord().
+  const data = buckets.map((b) => [b.ask, b.bid, b.price])
 
   const yAxis: Record<string, unknown> = {
     type: 'value',
@@ -43,26 +46,62 @@ export function buildVolumeProfileOption(
     grid: { left: 4, right: 4, top: 20, bottom: 50 },
     xAxis: {
       type: 'value',
+      min: 0,
+      max: maxVol,
       inverse: true,
       show: false,
     },
     yAxis,
     series: [
       {
-        name: 'Ask',
-        type: 'bar',
-        stack: 'profile',
-        data: askData,
-        itemStyle: { color: GREEN, opacity: 0.85 },
-        barCategoryGap: 0,
-      },
-      {
-        name: 'Bid',
-        type: 'bar',
-        stack: 'profile',
-        data: bidData,
-        itemStyle: { color: RED, opacity: 0.85 },
-        barCategoryGap: 0,
+        name: 'Volume profile',
+        type: 'custom',
+        data,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        renderItem: (_params: unknown, api: any) => {
+          const ask = api.value(0) as number
+          const bid = api.value(1) as number
+          const price = api.value(2) as number
+
+          // vertical bucket extent
+          const [, y1] = api.coord([0, price])
+          const [, y2] = api.coord([0, price + bucketSize])
+          const top = Math.min(y1, y2)
+          const rowH = Math.max(Math.abs(y2 - y1), 1)
+
+          // horizontal bar endpoints — anchored at x=0 in value space
+          // (which maps to the right edge because of inverse: true),
+          // extending to x=ask/bid (which maps leftward).
+          const [xZero] = api.coord([0, price])
+          const [xAsk] = api.coord([ask, price])
+          const [xBid] = api.coord([bid, price])
+
+          return {
+            type: 'group',
+            children: [
+              {
+                type: 'rect',
+                shape: {
+                  x: Math.min(xZero, xAsk),
+                  y: top,
+                  width: Math.abs(xAsk - xZero),
+                  height: rowH * 0.48,
+                },
+                style: { fill: GREEN, opacity: 0.85 },
+              },
+              {
+                type: 'rect',
+                shape: {
+                  x: Math.min(xZero, xBid),
+                  y: top + rowH * 0.5,
+                  width: Math.abs(xBid - xZero),
+                  height: rowH * 0.48,
+                },
+                style: { fill: RED, opacity: 0.85 },
+              },
+            ],
+          }
+        },
       },
     ],
   }

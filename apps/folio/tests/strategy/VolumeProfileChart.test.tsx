@@ -14,6 +14,7 @@ vi.mock('echarts-for-react', () => ({
       data-option-json={JSON.stringify({
         seriesLen: Array.isArray((option as any)?.series) ? (option as any).series.length : 0,
         seriesTypes: (option as any)?.series?.map((s: any) => s.type) ?? [],
+        dataLen: Array.isArray((option as any)?.series?.[0]?.data) ? (option as any).series[0].data.length : 0,
         yMin: (option as any)?.yAxis?.min,
         yMax: (option as any)?.yAxis?.max,
         xInverse: (option as any)?.xAxis?.inverse,
@@ -23,14 +24,25 @@ vi.mock('echarts-for-react', () => ({
 }))
 
 describe('buildVolumeProfileOption', () => {
-  it('produces two bar series: ask + bid', () => {
+  it('produces one custom series containing all bucket data', () => {
     const option = buildVolumeProfileOption(
       [makeCandle('t0', { levels: [[100, 1, 1]] })],
       { bucketSize: 10, priceMin: 90, priceMax: 110 },
     )
     const series = option.series as any[]
-    expect(series).toHaveLength(2)
-    expect(series.every((s) => s.type === 'bar')).toBe(true)
+    expect(series).toHaveLength(1)
+    expect(series[0].type).toBe('custom')
+    expect(series[0].data).toHaveLength(1)
+  })
+
+  it('encodes each bucket as [ask, bid, price]', () => {
+    const option = buildVolumeProfileOption(
+      [makeCandle('t0', { levels: [[100, 3, 7]] })],
+      { bucketSize: 10 },
+    )
+    const series = (option.series as any[])[0]
+    // buy_vol → ask (aggressor lifted ask), sell_vol → bid
+    expect(series.data[0]).toEqual([3, 7, 100])
   })
 
   it('locks yAxis to the provided priceMin/priceMax', () => {
@@ -49,14 +61,13 @@ describe('buildVolumeProfileOption', () => {
 
   it('handles empty candle list', () => {
     const option = buildVolumeProfileOption([], { bucketSize: 10 })
-    const series = option.series as any[]
-    expect(series[0].data).toEqual([])
-    expect(series[1].data).toEqual([])
+    const series = (option.series as any[])[0]
+    expect(series.data).toEqual([])
   })
 })
 
 describe('VolumeProfileChart', () => {
-  it('renders two bar series with locked yAxis', () => {
+  it('renders a single custom series with locked yAxis', () => {
     const { getByTestId } = render(
       <VolumeProfileChart
         candles={[makeCandle('t0', { levels: [[100, 1, 1]] })]}
@@ -65,8 +76,9 @@ describe('VolumeProfileChart', () => {
       />,
     )
     const parsed = JSON.parse(getByTestId('chart').getAttribute('data-option-json') ?? '{}')
-    expect(parsed.seriesLen).toBe(2)
-    expect(parsed.seriesTypes).toEqual(['bar', 'bar'])
+    expect(parsed.seriesLen).toBe(1)
+    expect(parsed.seriesTypes).toEqual(['custom'])
+    expect(parsed.dataLen).toBe(1)
     expect(parsed.yMin).toBe(50)
     expect(parsed.yMax).toBe(150)
     expect(parsed.xInverse).toBe(true)
