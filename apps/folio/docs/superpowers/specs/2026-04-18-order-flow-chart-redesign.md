@@ -229,7 +229,10 @@ interface CumulativeDeltaChartProps {
 - **Aligned-HVN yellow highlight** across consecutive footprints (cross-candle analysis; useful for S/R zones)
 - **Summary panel** (table of Delta / CumΔ / Volume per footprint beneath the chart)
 - **Price line chart** (the "price" panel above cumulative delta in screenshot 3) — reintroduce if the user asks
-- **POC / Value Area** on the volume profile (typical NinjaTrader feature; not in the Part 1 article)
+- **POC / Value Area** on the volume profile (typical NinjaTrader feature; POC = price bucket with max aggregate volume, Value Area = contiguous range containing 70% of volume)
+- **Order-flow VWAP** (volume-weighted average price overlay) — NinjaTrader feature, would be a 5th chart component
+- **Trade detector / pattern alerts** (absorption, exhaustion, stacked imbalances, unfinished-auction) — NinjaTrader feature
+- **Market depth map** (L2 order-book heatmap) — requires L2 feed, not available from `SyntheticTradeGenerator`
 - **Intervals other than 1m** — backend work for Phase 4b
 - **Real Binance data** — still uses `SyntheticTradeGenerator`
 
