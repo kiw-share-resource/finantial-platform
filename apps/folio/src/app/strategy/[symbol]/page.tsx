@@ -153,9 +153,17 @@ export default function StrategySymbolPage() {
           Loading…
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ display: 'flex', gap: 0 }}>
-            <div style={{ flexShrink: 0, width: PROFILE_WIDTH }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: 0,
+              border: '1px solid #2a2a2a',
+              borderRadius: 4,
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
               <VolumeProfileChart
                 candles={candles}
                 priceMin={priceRange.priceMin}
@@ -175,10 +183,24 @@ export default function StrategySymbolPage() {
               />
             </div>
           </div>
-          <div style={{ marginLeft: PROFILE_WIDTH }}>
+          <div
+            style={{
+              marginLeft: PROFILE_WIDTH,
+              border: '1px solid #2a2a2a',
+              borderRadius: 4,
+              overflow: 'hidden',
+            }}
+          >
             <DeltaRow candles={candles} groupId={groupId} />
           </div>
-          <div style={{ marginLeft: PROFILE_WIDTH }}>
+          <div
+            style={{
+              marginLeft: PROFILE_WIDTH,
+              border: '1px solid #2a2a2a',
+              borderRadius: 4,
+              overflow: 'hidden',
+            }}
+          >
             <CumulativeDeltaChart candles={candles} groupId={groupId} />
           </div>
         </div>

@@ -25,13 +25,15 @@ describe('buildDeltaRowOption', () => {
     expect((option.xAxis as any).data).toHaveLength(4)
   })
 
-  it('produces exactly one scatter series with one point per candle', () => {
+  it('produces two scatter series (delta + total volume), one point per candle in each', () => {
     const candles = [0, 1, 2].map((i) => makeCandle(`t${i}`))
     const option = buildDeltaRowOption(candles)
     const series = option.series as any[]
-    expect(series).toHaveLength(1)
+    expect(series).toHaveLength(2)
     expect(series[0].type).toBe('scatter')
+    expect(series[1].type).toBe('scatter')
     expect(series[0].data).toHaveLength(3)
+    expect(series[1].data).toHaveLength(3)
   })
 
   it('handles empty candle list', () => {
@@ -42,12 +44,12 @@ describe('buildDeltaRowOption', () => {
 })
 
 describe('DeltaRow', () => {
-  it('renders one scatter series with per-candle points', () => {
+  it('renders two scatter series with per-candle points', () => {
     const candles = [0, 1, 2, 3, 4].map((i) => makeCandle(`t${i}`, { delta: i - 2 }))
     const { getByTestId } = render(<DeltaRow candles={candles} />)
     const parsed = JSON.parse(getByTestId('chart').getAttribute('data-option-json') ?? '{}')
     expect(parsed.xAxisLen).toBe(5)
-    expect(parsed.seriesLen).toBe(1)
+    expect(parsed.seriesLen).toBe(2)
     expect(parsed.seriesType).toBe('scatter')
     expect(parsed.dataLen).toBe(5)
   })

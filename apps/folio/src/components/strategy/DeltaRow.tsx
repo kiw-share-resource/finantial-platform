@@ -41,10 +41,11 @@ export function buildDeltaRowOption(candles: FPCandle[]): Record<string, unknown
     },
     dataZoom: [{ type: 'inside', start: zoomStart, end: 100 }],
     series: [
+      // Delta (top, colored by sign)
       {
         name: 'Delta',
         type: 'scatter',
-        data: candles.map((_, i) => [i, 0.5]),
+        data: candles.map((_, i) => [i, 0.72]),
         symbolSize: 0,
         label: {
           show: true,
@@ -67,11 +68,31 @@ export function buildDeltaRowOption(candles: FPCandle[]): Record<string, unknown
           },
         },
       },
+      // Total volume (bottom, neutral)
+      {
+        name: 'Volume',
+        type: 'scatter',
+        data: candles.map((_, i) => [i, 0.28]),
+        symbolSize: 0,
+        label: {
+          show: true,
+          position: 'inside',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          formatter: (p: any) => {
+            const c = candles[p.dataIndex]
+            if (!c) return ''
+            return Math.round(parseFloat(c.total_volume)).toString()
+          },
+          fontSize: 9,
+          fontFamily: 'monospace',
+          color: '#aaa',
+        },
+      },
     ],
   }
 }
 
-export function DeltaRow({ candles, height = 24, groupId }: DeltaRowProps) {
+export function DeltaRow({ candles, height = 36, groupId }: DeltaRowProps) {
   const option = buildDeltaRowOption(candles)
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
