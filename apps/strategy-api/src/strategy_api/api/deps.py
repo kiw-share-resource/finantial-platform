@@ -47,10 +47,12 @@ class CandleManager:
         generator: _TradeSource,
         interval_s: float = 60.0,
         forming_push_interval_s: float = 5.0,
+        bucket_size: Decimal = Decimal("10"),
     ) -> None:
         self._generator = generator
         self._interval_s = interval_s
         self._forming_push_interval_s = forming_push_interval_s
+        self._bucket_size = bucket_size
         self._closed: deque[FPCandle] = deque(maxlen=500)
         self._current_trades: list[TradeEvent] = []
         self._interval_start: datetime = datetime.now(UTC)
@@ -95,7 +97,7 @@ class CandleManager:
             self._current_trades.clear()
             last_price = self._last_price
             start = self._interval_start
-        candle = aggregate(trades, start, interval_end, last_known_price=last_price)
+        candle = aggregate(trades, start, interval_end, bucket_size=self._bucket_size, last_known_price=last_price)
         async with self._lock:
             self._closed.append(candle)
         await self._broadcast({"type": "closed", "candle": _candle_to_dict(candle)})
@@ -108,7 +110,7 @@ class CandleManager:
                 start = self._interval_start
                 last_price = self._last_price
             now = datetime.now(UTC)
-            forming = aggregate(trades, start, now, last_known_price=last_price)
+            forming = aggregate(trades, start, now, bucket_size=self._bucket_size, last_known_price=last_price)
             forming = replace(forming, is_closed=False)
             await self._broadcast({"type": "forming", "candle": _candle_to_dict(forming)})
 
@@ -158,7 +160,7 @@ class CandleManager:
             start_dt = datetime.fromtimestamp(bucket_start / 1000, tz=UTC)
             end_dt = datetime.fromtimestamp(bucket_end / 1000, tz=UTC)
             trades = buckets[bucket_start]
-            candle = aggregate(trades, start_dt, end_dt, last_known_price=last_price)
+            candle = aggregate(trades, start_dt, end_dt, bucket_size=self._bucket_size, last_known_price=last_price)
             self._closed.append(candle)
             if trades:
                 last_price = trades[-1].price

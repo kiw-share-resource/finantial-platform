@@ -17,6 +17,7 @@ import logging
 import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
+from decimal import Decimal
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,6 +25,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from strategy_api.adapters.binance_rest import BinanceRestClient
 from strategy_api.adapters.binance_trade_adapter import BinanceTradeAdapter
 from strategy_api.adapters.synthetic_trade_generator import SyntheticTradeGenerator
+from strategy_api.api.bucket_sizes import DEFAULT_BUCKET_SIZE, resolve_bucket_sizes
 from strategy_api.api.deps import CandleManager
 from strategy_api.api.routes.candles import router as candles_router
 from strategy_api.api.routes.health import router as health_router
@@ -57,15 +59,43 @@ def build_adapter(
     raise ValueError(f"Unknown EXCHANGE={exchange!r}; expected 'binance' or 'synthetic'")
 
 
+async def _resolve_bucket_sizes(
+    env: Mapping[str, str], symbols: list[str],
+) -> dict[str, Decimal]:
+    """Fetch Binance exchangeInfo once and derive per-symbol bucket sizes.
+
+    Synthetic exchange / fetch failures fall back to DEFAULT_BUCKET_SIZE for all.
+    Multiplier is configurable via BUCKET_TICK_MULTIPLIER (default 100).
+    """
+    multiplier = int(env.get("BUCKET_TICK_MULTIPLIER", "100"))
+    if env.get("EXCHANGE", "binance").lower() != "binance":
+        return {sym: DEFAULT_BUCKET_SIZE for sym in symbols}
+    rest_url = env.get("BINANCE_REST_URL", "https://fapi.binance.com")
+    client = BinanceRestClient(base_url=rest_url)
+    try:
+        info = await client.get_exchange_info()
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "exchangeInfo fetch failed; using default bucket for all symbols",
+            exc_info=True,
+        )
+        info = {}
+    finally:
+        await client.aclose()
+    return resolve_bucket_sizes(symbols, info, multiplier=multiplier)
+
+
 async def _init_symbol(
-    env: Mapping[str, str], symbol: str, backfill_hours: int,
+    env: Mapping[str, str], symbol: str, backfill_hours: int, bucket_size: Decimal,
 ) -> SymbolEntry:
     """Build adapter + manager for one symbol, run backfill, start run() task.
 
     Backfill failures are logged and swallowed — the live stream still starts.
     """
     adapter, rest = build_adapter(env, symbol=symbol)
-    manager = CandleManager(adapter, interval_s=60.0, forming_push_interval_s=5.0)
+    manager = CandleManager(
+        adapter, interval_s=60.0, forming_push_interval_s=5.0, bucket_size=bucket_size,
+    )
     if rest is not None and backfill_hours > 0:
         try:
             await manager.backfill(rest=rest, symbol=symbol, hours=backfill_hours)
@@ -90,8 +120,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     symbols = parse_symbols(os.environ.get("STRATEGY_SYMBOLS"))
     backfill_hours = int(os.environ.get("BINANCE_BACKFILL_HOURS", "1"))
 
+    buckets = await _resolve_bucket_sizes(os.environ, symbols)
+    for sym in symbols:
+        logger.info("bucket_size for %s: %s", sym, buckets[sym])
+
     entries = await asyncio.gather(
-        *(_init_symbol(os.environ, sym, backfill_hours) for sym in symbols)
+        *(_init_symbol(os.environ, sym, backfill_hours, buckets[sym]) for sym in symbols)
     )
     registry = SymbolRegistry()
     for sym, entry in zip(symbols, entries, strict=True):
