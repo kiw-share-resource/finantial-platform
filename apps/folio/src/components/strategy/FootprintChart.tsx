@@ -158,8 +158,8 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
       },
     })
 
-    if (cellWidth >= 22 && h >= 8) {
-      const fontSize = Math.min(10, Math.max(7, h - 2))
+    if (cellWidth >= 16 && h >= 7) {
+      const fontSize = Math.min(10, Math.max(6, h - 2))
       children.push({
         type: 'text',
         style: {

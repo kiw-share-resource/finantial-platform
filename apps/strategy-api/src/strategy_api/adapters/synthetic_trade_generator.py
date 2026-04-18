@@ -24,7 +24,8 @@ class SyntheticTradeGenerator:
         seed: int = 42,
         tick_interval_s: float = 0.02,
         trades_per_tick: int = 5,
-        price_walk_stddev: float = 1.5,
+        price_walk_stddev: float = 0.5,
+        trade_jitter_stddev: float = 2.0,
         quantity_min: float = 5.0,
         quantity_max: float = 50.0,
         start_price: Decimal = Decimal("65000"),
@@ -34,6 +35,7 @@ class SyntheticTradeGenerator:
         self._tick_interval_s = tick_interval_s
         self._trades_per_tick = trades_per_tick
         self._price_walk_stddev = price_walk_stddev
+        self._trade_jitter_stddev = trade_jitter_stddev
         self._quantity_min = quantity_min
         self._quantity_max = quantity_max
         self.start_price = start_price
@@ -48,7 +50,7 @@ class SyntheticTradeGenerator:
             for _ in range(self._trades_per_tick):
                 # Tight jitter around the anchor price so trades cluster
                 # into a handful of bucketed levels per candle.
-                level_price = price + rng.gauss(0, self._price_walk_stddev)
+                level_price = price + rng.gauss(0, self._trade_jitter_stddev)
                 level_price = max(1.0, min(1_000_000.0, level_price))
                 quantity = rng.uniform(self._quantity_min, self._quantity_max)
                 is_buyer_maker = rng.random() < 0.5

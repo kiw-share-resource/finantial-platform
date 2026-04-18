@@ -15,7 +15,7 @@ type ConnState = 'connecting' | 'open' | 'closed'
 
 const WINDOW_SIZE = 500
 const PROFILE_WIDTH = 80
-const FOOTPRINT_HEIGHT = 480
+const FOOTPRINT_HEIGHT = 680
 const VISIBLE_CANDLES = 25
 
 export default function StrategySymbolPage() {
