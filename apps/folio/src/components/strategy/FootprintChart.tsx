@@ -3,55 +3,74 @@
 import ReactECharts from 'echarts-for-react'
 import * as echarts from 'echarts'
 import { useCallback } from 'react'
+import { findHVNIndex } from './hvn'
 import type { FPCandle } from './types'
 
 export type FootprintMode = 'volume' | 'bidAsk'
 
 export interface FootprintChartProps {
   candles: FPCandle[]
-  height?: number
   bucketSize?: number
   mode?: FootprintMode
+  height?: number
+  priceMin?: number
+  priceMax?: number
   groupId?: string
 }
 
 const GREEN = '#26a69a'
 const RED = '#ef5350'
 const NEUTRAL = '#555555'
+const HVN_STROKE = '#000'
 
-interface CellRenderCtx {
+interface CellCtx {
   candles: FPCandle[]
   bucketSize: number
   mode: FootprintMode
 }
 
-function imbalanceColor(buy: number, sell: number): { fill: string; opacity: number } {
-  const total = buy + sell
+function imbalanceColor(ask: number, bid: number): { fill: string; opacity: number } {
+  const total = ask + bid
   if (total <= 0) return { fill: NEUTRAL, opacity: 0.2 }
-  const imb = (buy - sell) / total
+  const imb = (ask - bid) / total
   if (imb > 0.05) return { fill: GREEN, opacity: 0.35 + Math.abs(imb) * 0.55 }
   if (imb < -0.05) return { fill: RED, opacity: 0.35 + Math.abs(imb) * 0.55 }
   return { fill: NEUTRAL, opacity: 0.2 }
 }
 
-function cellLabel(buy: number, sell: number, mode: FootprintMode): string {
-  if (mode === 'volume') return (buy + sell).toFixed(0)
-  return `${buy.toFixed(0)}×${sell.toFixed(0)}`
+function cellLabel(ask: number, bid: number, mode: FootprintMode): string {
+  if (mode === 'volume') return Math.round(ask + bid).toString()
+  return `${Math.round(bid)}×${Math.round(ask)}`
 }
 
 export function buildChartOption(
   candles: FPCandle[],
-  opts: { bucketSize?: number; mode?: FootprintMode } = {},
+  opts: {
+    bucketSize?: number
+    mode?: FootprintMode
+    priceMin?: number
+    priceMax?: number
+  } = {},
 ): Record<string, unknown> {
   const bucketSize = opts.bucketSize ?? 10
   const mode: FootprintMode = opts.mode ?? 'bidAsk'
   const times = candles.map((c) => c.open_time)
-  const ctx: CellRenderCtx = { candles, bucketSize, mode }
+  const ctx: CellCtx = { candles, bucketSize, mode }
 
   const zoomCount = Math.min(80, Math.max(1, candles.length))
   const zoomStart = candles.length > 0
     ? ((candles.length - zoomCount) / candles.length) * 100
     : 0
+
+  const yAxis: Record<string, unknown> = {
+    type: 'value',
+    scale: true,
+    position: 'right',
+    splitLine: { show: true, lineStyle: { color: '#2a2a2a' } },
+    axisLabel: { fontSize: 10 },
+  }
+  if (opts.priceMin !== undefined) yAxis.min = opts.priceMin
+  if (opts.priceMax !== undefined) yAxis.max = opts.priceMax
 
   return {
     animation: false,
@@ -66,7 +85,6 @@ export function buildChartOption(
         if (!c) return ''
         return [
           `<b>${c.open_time}</b>`,
-          `O ${c.open}  H ${c.high}  L ${c.low}  C ${c.close}`,
           `Vol ${c.total_volume}   Δ ${parseFloat(c.delta).toFixed(2)}`,
         ].join('<br/>')
       },
@@ -84,35 +102,12 @@ export function buildChartOption(
         fontSize: 10,
       },
     },
-    yAxis: {
-      type: 'value',
-      scale: true,
-      position: 'right',
-      splitLine: { show: true, lineStyle: { color: '#2a2a2a' } },
-      axisLabel: { fontSize: 10 },
-    },
+    yAxis,
     dataZoom: [
       { type: 'inside', start: zoomStart, end: 100 },
       { type: 'slider', start: zoomStart, end: 100, bottom: 10, height: 14 },
     ],
     series: [
-      {
-        name: 'OHLC',
-        type: 'candlestick',
-        data: candles.map((c) => [
-          parseFloat(c.open),
-          parseFloat(c.close),
-          parseFloat(c.low),
-          parseFloat(c.high),
-        ]),
-        itemStyle: {
-          color: 'rgba(38,166,154,0.15)',
-          color0: 'rgba(239,83,80,0.15)',
-          borderColor: GREEN,
-          borderColor0: RED,
-        },
-        z: 1,
-      },
       {
         name: 'Footprint',
         type: 'custom',
@@ -126,47 +121,51 @@ export function buildChartOption(
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function renderFootprintCell(params: any, api: any, ctx: CellRenderCtx): unknown {
+function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
   const idx = params.dataIndex as number
   const candle = ctx.candles[idx]
   if (!candle || candle.levels.length === 0) {
     return { type: 'group', children: [] }
   }
-  const candleWidth = api.size([1, 0])[0] * 0.9
-  const halfW = candleWidth / 2
+  const cellWidth = api.size([1, 0])[0] * 0.9
+  const halfW = cellWidth / 2
+  const hvnIdx = findHVNIndex(candle.levels)
   const children: unknown[] = []
 
-  for (const level of candle.levels) {
+  for (let i = 0; i < candle.levels.length; i++) {
+    const level = candle.levels[i]
     const price = parseFloat(level.price)
-    const buy = parseFloat(level.buy_vol)
-    const sell = parseFloat(level.sell_vol)
+    // In article terminology: ask = buy_vol (aggressor lifted ask), bid = sell_vol
+    const ask = parseFloat(level.buy_vol)
+    const bid = parseFloat(level.sell_vol)
 
     const [cx, y1] = api.coord([idx, price])
     const [, y2] = api.coord([idx, price + ctx.bucketSize])
     const top = Math.min(y1, y2)
     const h = Math.max(Math.abs(y2 - y1), 1)
 
-    const { fill, opacity } = imbalanceColor(buy, sell)
+    const { fill, opacity } = imbalanceColor(ask, bid)
+    const isHVN = i === hvnIdx
 
     children.push({
       type: 'rect',
-      shape: { x: cx - halfW, y: top, width: candleWidth, height: h },
+      shape: { x: cx - halfW, y: top, width: cellWidth, height: h },
       style: {
         fill,
         opacity,
-        stroke: 'rgba(255,255,255,0.06)',
-        lineWidth: 1,
+        stroke: isHVN ? HVN_STROKE : 'rgba(255,255,255,0.06)',
+        lineWidth: isHVN ? 2 : 1,
       },
     })
 
-    if (candleWidth >= 22 && h >= 8) {
+    if (cellWidth >= 22 && h >= 8) {
       const fontSize = Math.min(10, Math.max(7, h - 2))
       children.push({
         type: 'text',
         style: {
           x: cx,
           y: top + h / 2,
-          text: cellLabel(buy, sell, ctx.mode),
+          text: cellLabel(ask, bid, ctx.mode),
           textAlign: 'center',
           textVerticalAlign: 'middle',
           fill: '#eee',
@@ -181,12 +180,14 @@ function renderFootprintCell(params: any, api: any, ctx: CellRenderCtx): unknown
 
 export function FootprintChart({
   candles,
-  height = 480,
   bucketSize = 10,
   mode = 'bidAsk',
+  height = 480,
+  priceMin,
+  priceMax,
   groupId,
 }: FootprintChartProps) {
-  const option = buildChartOption(candles, { bucketSize, mode })
+  const option = buildChartOption(candles, { bucketSize, mode, priceMin, priceMax })
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (chart: any) => {
