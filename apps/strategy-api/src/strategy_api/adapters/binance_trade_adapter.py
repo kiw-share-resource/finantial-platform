@@ -23,12 +23,32 @@ logger = logging.getLogger(__name__)
 
 
 def parse_agg_trade(msg: dict[str, Any]) -> TradeEvent:
-    """Convert a Binance aggTrade JSON dict into a domain TradeEvent."""
+    """Convert a Binance WS aggTrade JSON dict into a domain TradeEvent.
+
+    WS format includes `e: "aggTrade"` and `s: "BTCUSDT"` wrapper fields.
+    """
     if msg.get("e") != "aggTrade":
         raise ValueError(f"not an aggTrade event: e={msg.get('e')!r}")
     return TradeEvent(
         timestamp_ns=int(msg["T"]) * 1_000_000,
         symbol=str(msg["s"]),
+        trade_id=int(msg["a"]),
+        price=Decimal(str(msg["p"])),
+        quantity=Decimal(str(msg["q"])),
+        is_buyer_maker=bool(msg["m"]),
+    )
+
+
+def parse_rest_agg_trade(msg: dict[str, Any], symbol: str) -> TradeEvent:
+    """Convert a Binance REST `/fapi/v1/aggTrades` dict into a TradeEvent.
+
+    REST format has NO `e` or `s` fields — just the raw aggregated trade
+    object. Symbol is provided by the caller since the response itself
+    doesn't include it.
+    """
+    return TradeEvent(
+        timestamp_ns=int(msg["T"]) * 1_000_000,
+        symbol=symbol,
         trade_id=int(msg["a"]),
         price=Decimal(str(msg["p"])),
         quantity=Decimal(str(msg["q"])),

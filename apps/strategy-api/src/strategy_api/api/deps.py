@@ -18,7 +18,7 @@ from typing import Any, Protocol
 
 from fastapi import WebSocket
 
-from strategy_api.adapters.binance_trade_adapter import parse_agg_trade as _parse_agg_trade
+from strategy_api.adapters.binance_trade_adapter import parse_rest_agg_trade as _parse_rest_agg_trade
 from strategy_api.application.candle_aggregator import aggregate
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.events import TradeEvent
@@ -143,7 +143,7 @@ class CandleManager:
         buckets: dict[int, list[TradeEvent]] = {}
         for msg in raw:
             try:
-                event = _parse_agg_trade(msg)
+                event = _parse_rest_agg_trade(msg, symbol)
             except (ValueError, KeyError):
                 continue
             t_ms = int(msg["T"])

@@ -19,11 +19,13 @@ class BinanceRestClient:
         self,
         base_url: str = "https://fapi.binance.com",
         timeout_s: float = 10.0,
-        retry_delay_s: float = 1.0,
+        retry_delay_s: float = 2.0,
+        max_retries: int = 3,
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._client = httpx.AsyncClient(base_url=self._base_url, timeout=timeout_s)
         self._retry_delay_s = retry_delay_s
+        self._max_retries = max_retries
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -34,22 +36,30 @@ class BinanceRestClient:
         start_ms: int,
         end_ms: int,
     ) -> list[dict[str, Any]]:
-        """GET one page with a single retry on 429/5xx."""
+        """GET one page with exponential-backoff retries on 429/5xx.
+
+        Retries up to `max_retries` times with delays
+        `retry_delay_s * 2**(attempt-1)` — e.g. 2s, 4s, 8s by default.
+        """
         params = {
             "symbol": symbol,
             "startTime": start_ms,
             "endTime": end_ms,
             "limit": PAGE_LIMIT,
         }
-        for attempt in (1, 2):
+        for attempt in range(1, self._max_retries + 1):
             resp = await self._client.get("/fapi/v1/aggTrades", params=params)
-            if resp.status_code in RETRY_STATUSES and attempt == 1:
+            is_last = attempt == self._max_retries
+            if resp.status_code in RETRY_STATUSES and not is_last:
+                delay = self._retry_delay_s * (2 ** (attempt - 1))
                 logger.warning(
-                    "binance aggTrades %d — retrying once after %.1fs",
+                    "binance aggTrades %d (attempt %d/%d) — retrying after %.1fs",
                     resp.status_code,
-                    self._retry_delay_s,
+                    attempt,
+                    self._max_retries,
+                    delay,
                 )
-                await asyncio.sleep(self._retry_delay_s)
+                await asyncio.sleep(delay)
                 continue
             resp.raise_for_status()
             data: list[dict[str, Any]] = resp.json()
