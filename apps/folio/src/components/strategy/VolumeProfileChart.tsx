@@ -71,9 +71,12 @@ export function buildVolumeProfileOption(
       show: false,
     },
     yAxis: {
+      // inverse: true puts categories[0] (lowest price) at the bottom,
+      // matching FootprintChart's value yAxis which also has lowest at
+      // bottom. Without this, the profile is flipped upside-down.
       type: 'category',
       data: categories,
-      inverse: false, // lowest price at bottom
+      inverse: true,
       show: false,
       boundaryGap: false,
     },

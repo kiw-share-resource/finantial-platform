@@ -60,13 +60,18 @@ export default function StrategySymbolPage() {
   }, [symbol, interval])
 
   // Compute range from the visible-window slice so the yAxis tracks what's
-  // on screen (default zoom is the last VISIBLE_CANDLES). Without this the
-  // yAxis would span the full 500-candle buffer and cells would be squished
-  // vertically below the text-visibility threshold.
-  const priceRange = useMemo(
-    () => computePriceRange(candles.slice(-VISIBLE_CANDLES)),
-    [candles],
-  )
+  // on screen (default zoom is the last VISIBLE_CANDLES). Also snap to
+  // bucket boundaries so FootprintChart's value-yAxis and
+  // VolumeProfileChart's category-yAxis agree on the exact price range
+  // (otherwise rows drift by a fraction of a bucket).
+  const priceRange = useMemo(() => {
+    const raw = computePriceRange(candles.slice(-VISIBLE_CANDLES))
+    const bucket = 10 // matches FootprintChart & VolumeProfileChart default
+    return {
+      priceMin: Math.floor(raw.priceMin / bucket) * bucket,
+      priceMax: Math.ceil(raw.priceMax / bucket) * bucket,
+    }
+  }, [candles])
 
   const headerStatus = useMemo(() => {
     if (conn === 'connecting') return 'connecting…'
