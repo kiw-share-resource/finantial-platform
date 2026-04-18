@@ -6,10 +6,12 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
+    "httpx>=0.28",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "sortedcontainers>=2.4.0",
     "uvicorn[standard]>=0.32",
+    "websockets>=12",
 ]
 
 [dependency-groups]
@@ -20,7 +22,7 @@ dev = [
     "hypothesis>=6.115.0",
     "ruff>=0.7.0",
     "mypy>=1.13.0",
-    "httpx>=0.28",
+    "respx>=0.21",
 ]
 
 [build-system]
