@@ -7,6 +7,7 @@ import { FootprintChart, type FootprintMode } from '@/components/strategy/Footpr
 import { VolumeProfileChart } from '@/components/strategy/VolumeProfileChart'
 import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
+import { DeltaDivergenceChart } from '@/components/strategy/DeltaDivergenceChart'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
 
@@ -237,6 +238,16 @@ export default function StrategySymbolPage() {
             }}
           >
             <CumulativeDeltaChart candles={candles} groupId={groupId} />
+          </div>
+          <div
+            style={{
+              marginLeft: PROFILE_WIDTH,
+              border: '1px solid #2a2a2a',
+              borderRadius: 4,
+              overflow: 'hidden',
+            }}
+          >
+            <DeltaDivergenceChart candles={candles} groupId={groupId} />
           </div>
         </div>
       )}
