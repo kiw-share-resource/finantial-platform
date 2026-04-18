@@ -17,7 +17,7 @@ from typing import Any
 
 DEFAULT_TICK_MULTIPLIER: int = 20
 DEFAULT_BUCKET_SIZE: Decimal = Decimal("10")
-DEFAULT_TARGET_ROWS: int = 10
+DEFAULT_TARGET_ROWS: int = 5
 
 
 def compute_bucket_from_klines(
