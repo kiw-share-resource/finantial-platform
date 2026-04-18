@@ -1,13 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { FootprintChart, type FootprintMode } from '@/components/strategy/FootprintChart'
 import { VolumeProfileChart } from '@/components/strategy/VolumeProfileChart'
 import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
 import { DeltaDivergenceChart } from '@/components/strategy/DeltaDivergenceChart'
+import { SymbolPicker } from '@/components/strategy/SymbolPicker'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
@@ -31,6 +32,30 @@ export default function StrategySymbolPage() {
   const { symbol: rawSymbol } = useParams<{ symbol: string }>()
   const symbol = (rawSymbol ?? 'BTCUSDT').toUpperCase()
   const groupId = `strategy-${symbol}`
+
+  const router = useRouter()
+  const [availableSymbols, setAvailableSymbols] = useState<string[] | null>(null)
+
+  // Fetch the whitelisted symbols once on mount.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/strategy/api/symbols')
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: string[]) => {
+        if (!cancelled) setAvailableSymbols(list)
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableSymbols([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const symbolNotSupported =
+    availableSymbols !== null &&
+    availableSymbols.length > 0 &&
+    !availableSymbols.includes(symbol)
 
   const [interval, setInterval_] = useState<Interval>('1m')
   const [mode, setMode] = useState<FootprintMode>('bidAsk')
@@ -120,6 +145,38 @@ export default function StrategySymbolPage() {
     return 'disconnected'
   }, [conn])
 
+  if (symbolNotSupported) {
+    return (
+      <section style={{ maxWidth: 720, margin: '60px auto', padding: '0 24px', textAlign: 'center' }}>
+        <div
+          style={{
+            fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em',
+            color: 'var(--text-muted)', marginBottom: 10,
+          }}
+        >
+          Strategy · Order Flow
+        </div>
+        <h1 style={{ fontSize: 24, fontWeight: 300, margin: 0 }}>
+          Symbol <code>{symbol}</code> is not supported
+        </h1>
+        <p style={{ marginTop: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          This server runs with a fixed whitelist. Available symbols:{' '}
+          {availableSymbols!.join(', ')}.
+        </p>
+        <Link
+          href="/strategy"
+          style={{
+            display: 'inline-block', marginTop: 18, padding: '8px 16px',
+            border: '1px solid var(--positive)', borderRadius: 4, fontSize: 13,
+            color: 'var(--positive)', textDecoration: 'none',
+          }}
+        >
+          ← Back to strategy
+        </Link>
+      </section>
+    )
+  }
+
   return (
     <section style={{ width: '100%', margin: '0 auto', padding: '16px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -145,6 +202,13 @@ export default function StrategySymbolPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          {availableSymbols && availableSymbols.length > 0 && (
+            <SymbolPicker
+              symbols={availableSymbols}
+              current={symbol}
+              onChange={(s) => router.push(`/strategy/${s}`)}
+            />
+          )}
           <div style={{ display: 'flex', gap: 6 }}>
             {(['bidAsk', 'volume'] as FootprintMode[]).map((m) => (
               <button
