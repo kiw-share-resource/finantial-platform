@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import { useTheme } from '@/components/theme-provider'
+import { useTheme } from '@/shared/theme/theme-provider'
 
 interface Transaction {
   description: string

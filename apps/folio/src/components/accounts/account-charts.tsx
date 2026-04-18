@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useTheme } from '@/components/theme-provider'
+import { useTheme } from '@/shared/theme/theme-provider'
 import { formatThb } from '@/lib/currency'
 
 const ReactECharts = dynamic(() => import('echarts-for-react'), { ssr: false })

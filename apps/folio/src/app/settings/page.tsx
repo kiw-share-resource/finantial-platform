@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useTheme } from '@/components/theme-provider'
+import { useTheme } from '@/shared/theme/theme-provider'
 import { WIDGET_DEFINITIONS, PRESETS } from '@/lib/widgets'
 import type { WidgetConfig } from '@/types'
 import {

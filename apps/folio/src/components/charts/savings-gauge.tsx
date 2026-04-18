@@ -1,7 +1,7 @@
 'use client'
 
 import ReactECharts from 'echarts-for-react'
-import { useTheme } from '@/components/theme-provider'
+import { useTheme } from '@/shared/theme/theme-provider'
 import { mujiLightTheme, mujiDarkTheme } from './muji-theme'
 
 interface Props {

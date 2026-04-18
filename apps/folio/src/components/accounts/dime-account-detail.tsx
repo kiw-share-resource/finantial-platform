@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { useTheme } from '@/components/theme-provider'
+import { useTheme } from '@/shared/theme/theme-provider'
 import { formatThb, formatCurrency } from '@/lib/currency'
 import { DropZone } from '@/components/upload/drop-zone'
 import { ModelSelector } from '@/components/upload/model-selector'

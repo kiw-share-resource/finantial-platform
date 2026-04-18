@@ -1,6 +1,6 @@
 'use client'
 
-import { useTheme } from '@/components/theme-provider'
+import { useTheme } from '@/shared/theme/theme-provider'
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme()
