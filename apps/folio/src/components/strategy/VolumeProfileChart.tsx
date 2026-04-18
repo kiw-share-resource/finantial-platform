@@ -95,6 +95,22 @@ export function buildVolumeProfileOption(
         data: bidData,
         itemStyle: { color: RED, opacity: 0.85 },
         barCategoryGap: 0,
+        // Label on the top-of-stack series shows the combined total
+        // (ask + bid). With inverse xAxis, 'insideLeft' places the
+        // label at the far end of the bar — closest to the footprint.
+        label: {
+          show: true,
+          position: 'insideLeft',
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          formatter: (p: any) => {
+            const i = p.dataIndex as number
+            const total = (askData[i] ?? 0) + (bidData[i] ?? 0)
+            return total > 0 ? Math.round(total).toString() : ''
+          },
+          fontSize: 9,
+          fontFamily: 'monospace',
+          color: '#fff',
+        },
       },
     ],
   }
