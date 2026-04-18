@@ -121,7 +121,7 @@ export default function StrategySymbolPage() {
   }, [conn])
 
   return (
-    <section style={{ maxWidth: 1200, margin: '0 auto', padding: '16px 0' }}>
+    <section style={{ width: '100%', margin: '0 auto', padding: '16px 0' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
           ← strategy
