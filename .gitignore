@@ -1,2 +1,47 @@
 .worktrees/
 .superpowers/
+
+# dependencies
+node_modules/
+.pnpm-store/
+
+# turbo
+.turbo/
+
+# build outputs
+dist/
+build/
+out/
+
+# next
+.next/
+
+# env
+.env
+.env.*
+!.env.example
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# editor
+.vscode/
+.idea/
+.DS_Store
+
+# coverage
+coverage/
+
+# test artifacts
+playwright-report/
+test-results/
+
+# python (for later phases)
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
