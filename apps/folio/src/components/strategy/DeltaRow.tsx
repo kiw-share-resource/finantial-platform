@@ -1,7 +1,6 @@
 'use client'
 
 import ReactECharts from 'echarts-for-react'
-import * as echarts from 'echarts'
 import { useCallback, useMemo, useRef } from 'react'
 import type { FPCandle } from './types'
 
@@ -108,13 +107,11 @@ export function DeltaRow({ candles, height = 36, groupId }: DeltaRowProps) {
     return opt
   }, [candles])
 
+  // group connection disabled — see FootprintChart for rationale.
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (chart: any) => {
-      if (groupId) {
-        chart.group = groupId
-        echarts.connect(groupId)
-      }
+    (_chart: any) => {
+      void groupId
     },
     [groupId],
   )

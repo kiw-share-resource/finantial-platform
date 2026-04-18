@@ -1,7 +1,6 @@
 'use client'
 
 import ReactECharts from 'echarts-for-react'
-import * as echarts from 'echarts'
 import { useCallback, useMemo, useRef } from 'react'
 import { findHVNIndex } from './hvn'
 import type { FPCandle } from './types'
@@ -279,13 +278,14 @@ export function FootprintChart({
     return opt
   }, [candles, bucketSize, mode, priceMin, priceMax])
 
+  // Group connection intentionally disabled — echarts.connect combined
+  // with notMerge: true + rapid candle updates caused internal state
+  // corruption (getRawIndex crash). Each chart now operates independently.
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (chart: any) => {
-      if (groupId) {
-        chart.group = groupId
-        echarts.connect(groupId)
-      }
+    (_chart: any) => {
+      // no-op (groupId reserved for future reconnect)
+      void groupId
     },
     [groupId],
   )
