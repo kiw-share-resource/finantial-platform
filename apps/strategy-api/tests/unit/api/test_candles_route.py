@@ -111,7 +111,6 @@ def test_ws_sends_snapshot_on_connect() -> None:
 
 
 def test_ws_rejects_unsupported_interval() -> None:
-    with TestClient(app) as client:
-        with pytest.raises(Exception):
-            with client.websocket_connect("/ws/candles/BTCUSDT?interval=5m"):
-                pass
+    with TestClient(app) as client, pytest.raises(Exception):
+        with client.websocket_connect("/ws/candles/BTCUSDT?interval=5m"):
+            pass

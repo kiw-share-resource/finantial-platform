@@ -25,7 +25,7 @@ class _FakeWebSocket:
         self._raise_at_end = raise_at_end
         self.closed = False
 
-    async def __aenter__(self) -> "_FakeWebSocket":
+    async def __aenter__(self) -> _FakeWebSocket:
         return self
 
     async def __aexit__(self, *_exc: object) -> None:

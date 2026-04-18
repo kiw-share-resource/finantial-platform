@@ -112,7 +112,7 @@ class CandleManager:
 
     async def backfill(
         self,
-        rest: "_RestLike",
+        rest: _RestLike,
         symbol: str,
         hours: int = 1,
         now_ms: int | None = None,
