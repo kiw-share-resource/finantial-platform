@@ -6,6 +6,7 @@ interface Strategy {
   tagline: string
   description: string
   guideHref: string
+  liveHref: string
   status: 'live' | 'soon'
   bullets: string[]
 }
@@ -18,6 +19,7 @@ const STRATEGIES: Strategy[] = [
     description:
       'See every trade at every price: who pressed the bid, who lifted the ask, where volume clustered, and when cumulative delta diverged from price.',
     guideHref: '/strategy/order-flow',
+    liveHref: '/strategy/BTCUSDT',
     status: 'live',
     bullets: [
       'Bid×Ask cells with HVN outlines and stacked-imbalance highlights',
@@ -28,22 +30,7 @@ const STRATEGIES: Strategy[] = [
   },
 ]
 
-const FALLBACK_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']
-
-async function fetchSymbols(): Promise<string[]> {
-  const base = process.env.STRATEGY_API_URL ?? 'http://localhost:8001'
-  try {
-    const r = await fetch(`${base}/api/symbols`, { cache: 'no-store' })
-    if (!r.ok) return FALLBACK_SYMBOLS
-    return (await r.json()) as string[]
-  } catch {
-    return FALLBACK_SYMBOLS
-  }
-}
-
-export default async function StrategyHomePage() {
-  const symbols = await fetchSymbols()
-
+export default function StrategyHomePage() {
   return (
     <section style={{ maxWidth: 960, margin: '0 auto', padding: '16px 24px 48px', color: 'var(--text)' }}>
       <header style={{ padding: '24px 0 28px' }}>
@@ -126,24 +113,21 @@ export default async function StrategyHomePage() {
               ))}
             </ul>
 
-            {s.id === 'order-flow' && (
+            {s.status === 'live' && (
               <div
                 style={{
                   display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 16,
                 }}
               >
-                {symbols.map((sym) => (
-                  <Link
-                    key={sym}
-                    href={`/strategy/${sym}`}
-                    style={{
-                      padding: '6px 12px', borderRadius: 4, fontSize: 12, fontWeight: 500,
-                      background: 'var(--positive)', color: 'var(--bg)', textDecoration: 'none',
-                    }}
-                  >
-                    {sym}
-                  </Link>
-                ))}
+                <Link
+                  href={s.liveHref}
+                  style={{
+                    padding: '6px 12px', borderRadius: 4, fontSize: 12, fontWeight: 500,
+                    background: 'var(--positive)', color: 'var(--bg)', textDecoration: 'none',
+                  }}
+                >
+                  Open live
+                </Link>
                 <Link
                   href={s.guideHref}
                   className="ofx-btn ofx-btn--muted"
