@@ -34,28 +34,42 @@ export default function StrategySymbolPage() {
   const groupId = `strategy-${symbol}`
 
   const router = useRouter()
-  const [availableSymbols, setAvailableSymbols] = useState<string[] | null>(null)
+  interface SymbolConfig { symbol: string; bucket_size: string }
+  const [symbolConfigs, setSymbolConfigs] = useState<SymbolConfig[] | null>(null)
 
-  // Fetch the whitelisted symbols once on mount.
   useEffect(() => {
     let cancelled = false
     fetch('/api/strategy/api/symbols')
       .then((r) => (r.ok ? r.json() : []))
-      .then((list: string[]) => {
-        if (!cancelled) setAvailableSymbols(list)
+      .then((list: SymbolConfig[]) => {
+        if (!cancelled) setSymbolConfigs(list)
       })
       .catch(() => {
-        if (!cancelled) setAvailableSymbols([])
+        if (!cancelled) setSymbolConfigs([])
       })
     return () => {
       cancelled = true
     }
   }, [])
 
+  const availableSymbols = symbolConfigs?.map((c) => c.symbol) ?? null
   const symbolNotSupported =
     availableSymbols !== null &&
     availableSymbols.length > 0 &&
     !availableSymbols.includes(symbol)
+  const defaultBucketSize = Number(
+    symbolConfigs?.find((c) => c.symbol === symbol)?.bucket_size ?? 10,
+  )
+  const [bucketInput, setBucketInput] = useState<string>('10')
+  useEffect(() => {
+    // Reset input whenever the symbol's computed default changes.
+    if (Number.isFinite(defaultBucketSize) && defaultBucketSize > 0) {
+      setBucketInput(String(defaultBucketSize))
+    }
+  }, [defaultBucketSize])
+  const parsedBucket = Number(bucketInput)
+  const bucketSize =
+    Number.isFinite(parsedBucket) && parsedBucket > 0 ? parsedBucket : defaultBucketSize
 
   const [interval, setInterval_] = useState<Interval>('1m')
   const [mode, setMode] = useState<FootprintMode>('bidAsk')
@@ -209,6 +223,26 @@ export default function StrategySymbolPage() {
               onChange={(s) => router.push(`/strategy/${s}`)}
             />
           )}
+          <label
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              fontSize: 11, color: 'var(--text-muted)',
+            }}
+          >
+            Bucket
+            <input
+              type="number"
+              step="any"
+              min={0}
+              value={bucketInput}
+              onChange={(e) => setBucketInput(e.target.value)}
+              style={{
+                width: 64, padding: '3px 6px', borderRadius: 4,
+                border: '1px solid var(--border)', background: 'var(--surface-2, #2a2a2a)',
+                color: 'var(--text)', fontSize: 12,
+              }}
+            />
+          </label>
           <div style={{ display: 'flex', gap: 6 }}>
             {(['bidAsk', 'volume'] as FootprintMode[]).map((m) => (
               <button
@@ -290,6 +324,7 @@ export default function StrategySymbolPage() {
               <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
                 <VolumeProfileChart
                   candles={displayCandles}
+                  bucketSize={bucketSize}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
                   width={PROFILE_WIDTH}
@@ -300,6 +335,7 @@ export default function StrategySymbolPage() {
                 <FootprintChart
                   candles={displayCandles}
                   mode={mode}
+                  bucketSize={bucketSize}
                   height={FOOTPRINT_HEIGHT}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}

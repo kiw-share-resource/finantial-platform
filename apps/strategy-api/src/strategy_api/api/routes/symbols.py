@@ -3,11 +3,22 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Request
+from pydantic import BaseModel
 
 router = APIRouter()
 
 
-@router.get("/api/symbols")
-async def list_symbols(request: Request) -> list[str]:
+class SymbolOut(BaseModel):
+    symbol: str
+    bucket_size: str
+
+
+@router.get("/api/symbols", response_model=list[SymbolOut])
+async def list_symbols(request: Request) -> list[SymbolOut]:
     registry = request.app.state.symbol_registry
-    return registry.symbols()
+    out: list[SymbolOut] = []
+    for sym in registry.symbols():
+        entry = registry.get(sym)
+        assert entry is not None
+        out.append(SymbolOut(symbol=sym, bucket_size=str(entry.manager._bucket_size)))
+    return out
