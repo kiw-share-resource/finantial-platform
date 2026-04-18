@@ -64,7 +64,9 @@ export function buildVolumeProfileOption(
   return {
     animation: false,
     tooltip: { show: false },
-    grid: { left: 4, right: 4, top: 20, bottom: 50 },
+    // left margin reserves pixels for the total-volume labels which
+    // sit outside the bars.
+    grid: { left: 34, right: 4, top: 20, bottom: 50 },
     xAxis: {
       type: 'value',
       inverse: true,
@@ -96,11 +98,12 @@ export function buildVolumeProfileOption(
         itemStyle: { color: RED, opacity: 0.85 },
         barCategoryGap: 0,
         // Label on the top-of-stack series shows the combined total
-        // (ask + bid). With inverse xAxis, 'insideLeft' places the
-        // label at the far end of the bar — closest to the footprint.
+        // (ask + bid). 'left' places it OUTSIDE the bar at the value-end
+        // — with inverse xAxis, that's the far-left pixel edge of the
+        // column, clear of the coloured bars.
         label: {
           show: true,
-          position: 'insideLeft',
+          position: 'left',
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           formatter: (p: any) => {
             const i = p.dataIndex as number
@@ -109,7 +112,7 @@ export function buildVolumeProfileOption(
           },
           fontSize: 9,
           fontFamily: 'monospace',
-          color: '#fff',
+          color: '#bbb',
         },
       },
     ],

@@ -14,7 +14,7 @@ type Interval = '1m' | '5m' | '15m'
 type ConnState = 'connecting' | 'open' | 'closed'
 
 const WINDOW_SIZE = 500
-const PROFILE_WIDTH = 80
+const PROFILE_WIDTH = 110
 const FOOTPRINT_HEIGHT = 680
 const VISIBLE_CANDLES = 15
 
