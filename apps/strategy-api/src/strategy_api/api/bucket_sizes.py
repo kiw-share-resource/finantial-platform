@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
-DEFAULT_TICK_MULTIPLIER: int = 100
+DEFAULT_TICK_MULTIPLIER: int = 20
 DEFAULT_BUCKET_SIZE: Decimal = Decimal("10")
 
 

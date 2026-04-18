@@ -27,8 +27,8 @@ def test_resolves_known_symbols_with_multiplier_100() -> None:
     }
 
 
-def test_default_multiplier_is_100() -> None:
-    assert DEFAULT_TICK_MULTIPLIER == 100
+def test_default_multiplier_is_20() -> None:
+    assert DEFAULT_TICK_MULTIPLIER == 20
 
 
 def test_unknown_symbol_falls_back_to_default() -> None:
