@@ -2,7 +2,7 @@
 
 import ReactECharts from 'echarts-for-react'
 import * as echarts from 'echarts'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type { FPCandle } from './types'
 
 export interface DeltaRowProps {
@@ -93,7 +93,20 @@ export function buildDeltaRowOption(candles: FPCandle[]): Record<string, unknown
 }
 
 export function DeltaRow({ candles, height = 36, groupId }: DeltaRowProps) {
-  const option = buildDeltaRowOption(candles)
+  const firstRender = useRef(true)
+  const option = useMemo(() => {
+    const opt = buildDeltaRowOption(candles)
+    if (!firstRender.current) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ;(opt.dataZoom as any[]).forEach((dz: any) => {
+        delete dz.start
+        delete dz.end
+      })
+    }
+    firstRender.current = false
+    return opt
+  }, [candles])
+
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (chart: any) => {
@@ -108,7 +121,7 @@ export function DeltaRow({ candles, height = 36, groupId }: DeltaRowProps) {
     <ReactECharts
       option={option}
       style={{ height: `${height}px`, width: '100%' }}
-      notMerge
+      notMerge={false}
       lazyUpdate
       onChartReady={onReady}
     />

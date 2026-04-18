@@ -2,7 +2,7 @@
 
 import ReactECharts from 'echarts-for-react'
 import * as echarts from 'echarts'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type { FPCandle } from './types'
 
 export interface CumulativeDeltaChartProps {
@@ -131,7 +131,20 @@ export function CumulativeDeltaChart({
   height = 120,
   groupId,
 }: CumulativeDeltaChartProps) {
-  const option = buildCumulativeDeltaOption(candles)
+  const firstRender = useRef(true)
+  const option = useMemo(() => {
+    const opt = buildCumulativeDeltaOption(candles)
+    if (!firstRender.current) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ;(opt.dataZoom as any[]).forEach((dz: any) => {
+        delete dz.start
+        delete dz.end
+      })
+    }
+    firstRender.current = false
+    return opt
+  }, [candles])
+
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (chart: any) => {
@@ -146,7 +159,7 @@ export function CumulativeDeltaChart({
     <ReactECharts
       option={option}
       style={{ height: `${height}px`, width: '100%' }}
-      notMerge
+      notMerge={false}
       lazyUpdate
       onChartReady={onReady}
     />

@@ -2,7 +2,7 @@
 
 import ReactECharts from 'echarts-for-react'
 import * as echarts from 'echarts'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { findHVNIndex } from './hvn'
 import type { FPCandle } from './types'
 
@@ -260,7 +260,22 @@ export function FootprintChart({
   priceMax,
   groupId,
 }: FootprintChartProps) {
-  const option = buildChartOption(candles, { bucketSize, mode, priceMin, priceMax })
+  const firstRender = useRef(true)
+  const option = useMemo(() => {
+    const opt = buildChartOption(candles, { bucketSize, mode, priceMin, priceMax })
+    if (!firstRender.current) {
+      // Don't overwrite user's zoom position on re-render — merge mode
+      // preserves the current dataZoom state when start/end are absent.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ;(opt.dataZoom as any[]).forEach((dz: any) => {
+        delete dz.start
+        delete dz.end
+      })
+    }
+    firstRender.current = false
+    return opt
+  }, [candles, bucketSize, mode, priceMin, priceMax])
+
   const onReady = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (chart: any) => {
@@ -275,7 +290,7 @@ export function FootprintChart({
     <ReactECharts
       option={option}
       style={{ height: `${height}px`, width: '100%' }}
-      notMerge
+      notMerge={false}
       lazyUpdate
       onChartReady={onReady}
     />
