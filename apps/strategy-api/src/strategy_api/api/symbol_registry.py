@@ -46,9 +46,9 @@ def parse_symbols(raw: str | None) -> list[str]:
 class SymbolEntry:
     """One symbol's runtime state: manager + background task + REST client."""
 
-    manager: "CandleManager"
-    task: "asyncio.Task[None] | None"
-    rest: "BinanceRestClient | None"
+    manager: CandleManager
+    task: asyncio.Task[None] | None
+    rest: BinanceRestClient | None
 
 
 class SymbolRegistry:

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from strategy_api.api.symbol_registry import (
@@ -12,7 +10,6 @@ from strategy_api.api.symbol_registry import (
     SymbolRegistry,
     parse_symbols,
 )
-
 
 # ---------- parse_symbols ----------
 
