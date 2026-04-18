@@ -1,0 +1,151 @@
+"""CandleManager: owns in-process candle state + WebSocket fan-out.
+
+One CandleManager per process. Background `run()` task consumes the generator's
+trade_stream, closes candles at `interval_s` boundaries, and broadcasts
+`forming` / `closed` messages to connected WebSocket clients.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections import deque
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any, Protocol
+
+from fastapi import WebSocket
+
+from strategy_api.application.candle_aggregator import aggregate
+from strategy_api.domain.candles import FPCandle
+from strategy_api.domain.events import TradeEvent
+
+logger = logging.getLogger(__name__)
+
+
+class _TradeSource(Protocol):
+    symbol: str
+    start_price: Decimal
+
+    def trade_stream(self, symbol: str) -> Any: ...  # AsyncIterator[TradeEvent]
+
+
+class CandleManager:
+    def __init__(
+        self,
+        generator: _TradeSource,
+        interval_s: float = 60.0,
+        forming_push_interval_s: float = 5.0,
+    ) -> None:
+        self._generator = generator
+        self._interval_s = interval_s
+        self._forming_push_interval_s = forming_push_interval_s
+        self._closed: deque[FPCandle] = deque(maxlen=500)
+        self._current_trades: list[TradeEvent] = []
+        self._interval_start: datetime = datetime.now(UTC)
+        self._last_price: Decimal = generator.start_price
+        self._ws_clients: set[WebSocket] = set()
+        self._lock = asyncio.Lock()
+
+    async def run(self) -> None:
+        self._interval_start = datetime.now(UTC)
+        forming_task = asyncio.create_task(self._push_forming_loop())
+        interval_task = asyncio.create_task(self._interval_close_loop())
+        try:
+            await self._consume_trades()
+        finally:
+            forming_task.cancel()
+            interval_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await forming_task
+            with contextlib.suppress(asyncio.CancelledError):
+                await interval_task
+
+    async def _interval_close_loop(self) -> None:
+        """Tick every interval_s and close the current candle regardless of trade flow."""
+        while True:
+            await asyncio.sleep(self._interval_s)
+            async with self._lock:
+                interval_end = self._interval_start + timedelta(seconds=self._interval_s)
+            await self._close_candle(interval_end)
+            # Advance the interval window after closing.
+            async with self._lock:
+                self._interval_start = interval_end
+
+    async def _consume_trades(self) -> None:
+        async for trade in self._generator.trade_stream(self._generator.symbol):
+            async with self._lock:
+                self._current_trades.append(trade)
+                self._last_price = trade.price
+
+    async def _close_candle(self, interval_end: datetime) -> None:
+        async with self._lock:
+            trades = list(self._current_trades)
+            self._current_trades.clear()
+            last_price = self._last_price
+            start = self._interval_start
+        candle = aggregate(trades, start, interval_end, last_known_price=last_price)
+        async with self._lock:
+            self._closed.append(candle)
+        await self._broadcast({"type": "closed", "candle": _candle_to_dict(candle)})
+
+    async def _push_forming_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self._forming_push_interval_s)
+            async with self._lock:
+                trades = list(self._current_trades)
+                start = self._interval_start
+                last_price = self._last_price
+            now = datetime.now(UTC)
+            forming = aggregate(trades, start, now, last_known_price=last_price)
+            forming = replace(forming, is_closed=False)
+            await self._broadcast({"type": "forming", "candle": _candle_to_dict(forming)})
+
+    async def connect(self, ws: WebSocket) -> None:
+        await ws.accept()
+        async with self._lock:
+            self._ws_clients.add(ws)
+            snapshot = [_candle_to_dict(c) for c in list(self._closed)[-200:]]
+        await ws.send_json({"type": "snapshot", "candles": snapshot})
+
+    async def disconnect(self, ws: WebSocket) -> None:
+        async with self._lock:
+            self._ws_clients.discard(ws)
+
+    async def _broadcast(self, msg: dict[str, Any]) -> None:
+        async with self._lock:
+            clients = list(self._ws_clients)
+        dead: list[WebSocket] = []
+        for ws in clients:
+            try:
+                await ws.send_json(msg)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("ws send failed, dropping client: %r", exc)
+                dead.append(ws)
+        if dead:
+            async with self._lock:
+                for ws in dead:
+                    self._ws_clients.discard(ws)
+
+    def get_closed_candles(self, limit: int = 200) -> list[FPCandle]:
+        return list(self._closed)[-limit:]
+
+
+def _candle_to_dict(candle: FPCandle) -> dict[str, Any]:
+    return {
+        "open_time": candle.open_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "close_time": candle.close_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "open": str(candle.open),
+        "high": str(candle.high),
+        "low": str(candle.low),
+        "close": str(candle.close),
+        "total_volume": str(candle.total_volume),
+        "delta": str(candle.delta),
+        "is_closed": candle.is_closed,
+        "levels": [
+            {"price": str(lv.price), "buy_vol": str(lv.buy_vol), "sell_vol": str(lv.sell_vol)}
+            for lv in candle.levels
+        ],
+    }
