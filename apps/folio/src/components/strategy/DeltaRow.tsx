@@ -93,17 +93,18 @@ export function buildDeltaRowOption(candles: FPCandle[]): Record<string, unknown
 }
 
 export function DeltaRow({ candles, height = 36, groupId }: DeltaRowProps) {
-  const firstRender = useRef(true)
+  const zoomRef = useRef<{ start: number; end: number } | null>(null)
+
   const option = useMemo(() => {
     const opt = buildDeltaRowOption(candles)
-    if (!firstRender.current) {
+    const savedZoom = zoomRef.current
+    if (savedZoom) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ;(opt.dataZoom as any[]).forEach((dz: any) => {
-        delete dz.start
-        delete dz.end
+        dz.start = savedZoom.start
+        dz.end = savedZoom.end
       })
     }
-    firstRender.current = false
     return opt
   }, [candles])
 
@@ -117,13 +118,29 @@ export function DeltaRow({ candles, height = 36, groupId }: DeltaRowProps) {
     },
     [groupId],
   )
+
+  const onEvents = useMemo(
+    () => ({
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      datazoom: (params: any) => {
+        const start = params?.start ?? params?.batch?.[0]?.start
+        const end = params?.end ?? params?.batch?.[0]?.end
+        if (typeof start === 'number' && typeof end === 'number') {
+          zoomRef.current = { start, end }
+        }
+      },
+    }),
+    [],
+  )
+
   return (
     <ReactECharts
       option={option}
       style={{ height: `${height}px`, width: '100%' }}
-      notMerge={false}
+      notMerge
       lazyUpdate
       onChartReady={onReady}
+      onEvents={onEvents}
     />
   )
 }
