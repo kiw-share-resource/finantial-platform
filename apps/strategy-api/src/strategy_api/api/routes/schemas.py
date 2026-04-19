@@ -13,6 +13,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, PlainSerializer
 
 from strategy_api.domain.candles import FPCandle, FPLevel
+from strategy_api.domain.features import FeatureSnapshot
 
 DecimalStr = Annotated[Decimal, PlainSerializer(str, return_type=str)]
 ZDatetime = Annotated[
@@ -71,4 +72,52 @@ class FPCandleOut(BaseModel):
             delta=candle.delta,
             levels=[FPLevelOut.from_domain(lv) for lv in candle.levels],
             is_closed=candle.is_closed,
+        )
+
+
+class FeatureCurrentOut(BaseModel):
+    """Current values of all 8 features."""
+
+    model_config = ConfigDict(frozen=True)
+
+    delta_trade: DecimalStr
+    cvd: DecimalStr
+    delta_bar: DecimalStr
+    poc_bar: DecimalStr | None
+    value_area_bar: tuple[DecimalStr, DecimalStr] | None
+    stacked_imb_len_bar: int
+    cvd_slope_n: DecimalStr
+    divergence: str  # "bullish" | "bearish" | "none"
+
+    @classmethod
+    def from_domain(cls, snap: FeatureSnapshot) -> FeatureCurrentOut:
+        return cls(
+            delta_trade=snap.delta_trade,
+            cvd=snap.cvd,
+            delta_bar=snap.delta_bar,
+            poc_bar=snap.poc_bar,
+            value_area_bar=(
+                (snap.value_area_bar[0], snap.value_area_bar[1])
+                if snap.value_area_bar is not None
+                else None
+            ),
+            stacked_imb_len_bar=snap.stacked_imb_len_bar,
+            cvd_slope_n=snap.cvd_slope_n,
+            divergence=snap.divergence,
+        )
+
+
+class FeatureSnapshotOut(BaseModel):
+    """Wire-format feature snapshot with current values + per-feature history."""
+
+    model_config = ConfigDict(frozen=True)
+
+    current: FeatureCurrentOut
+    history: dict[str, list[DecimalStr]]
+
+    @classmethod
+    def from_domain(cls, snap: FeatureSnapshot) -> FeatureSnapshotOut:
+        return cls(
+            current=FeatureCurrentOut.from_domain(snap),
+            history={k: list(v) for k, v in snap.history.items()},
         )
