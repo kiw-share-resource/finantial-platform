@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from decimal import Decimal
 
-import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -67,7 +65,7 @@ def test_cvd_since_ns_filters_older_trades() -> None:
 
 
 @given(st.lists(st.tuples(st.decimals(min_value=1, max_value=100, places=2), st.booleans()), min_size=0, max_size=50))
-def test_cvd_antisymmetric_under_sign_flip(pairs: list) -> None:
+def test_cvd_antisymmetric_under_sign_flip(pairs: list[tuple[Decimal, bool]]) -> None:
     trades = [_mk_trade(i, "100", str(q), is_buyer_maker=m) for i, (q, m) in enumerate(pairs)]
     flipped = [_mk_trade(i, "100", str(q), is_buyer_maker=not m) for i, (q, m) in enumerate(pairs)]
     assert cvd(trades) == -cvd(flipped)
