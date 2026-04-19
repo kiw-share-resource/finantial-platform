@@ -22,6 +22,7 @@ from strategy_api.api.routes.schemas import (
     BacktestEquityPointOut,
     BacktestExecuteRequest,
     BacktestExecuteResponse,
+    BacktestParams,
     BacktestTradeOut,
 )
 from strategy_api.application.backtest_runner import BacktestRunner
@@ -33,6 +34,7 @@ from strategy_api.domain.backtest.stats import (
     win_rate,
 )
 from strategy_api.domain.candles import FPCandle
+from strategy_api.domain.features import FeatureParams
 from strategy_api.domain.strategies.divergence_v1 import DivergenceV1
 from strategy_api.recording.replay import load_trades
 
@@ -69,20 +71,32 @@ async def _load_candles_for_window(
     return aggregate_minute_by_minute(trades, bucket)
 
 
-def _build_strategy(key: str, starting_capital: Decimal):
+def _build_strategy(key: str, starting_capital: Decimal, *, max_holding_bars: int):
     if key == "divergence_v1":
-        return DivergenceV1(starting_capital=starting_capital)
+        return DivergenceV1(starting_capital=starting_capital, max_holding_bars=max_holding_bars)
     raise HTTPException(400, detail=f"unknown strategy {key!r}")
 
 
 @router.post("/api/backtest/execute", response_model=BacktestExecuteResponse)
 async def execute(request: Request, req: BacktestExecuteRequest) -> BacktestExecuteResponse:
     candles = await _load_candles_for_window(request, req.symbol, req.start, req.end)
-    strategy = _build_strategy(req.strategy, req.starting_capital)
-    runner = BacktestRunner(strategy=strategy, starting_capital=req.starting_capital)
+    p = req.params or BacktestParams()
+
+    strategy = _build_strategy(req.strategy, req.starting_capital, max_holding_bars=p.max_holding_bars)
+    feature_params = FeatureParams(
+        slope_n=p.slope_n,
+        divergence_lookback=p.divergence_lookback,
+        stacked_min_ratio=p.stacked_min_ratio,
+        value_area_coverage=p.value_area_coverage,
+    )
+    runner = BacktestRunner(
+        strategy=strategy,
+        starting_capital=req.starting_capital,
+        feature_params=feature_params,
+    )
     result = runner.run(candles=candles)
 
-    equity_seq = [p.equity for p in result.equity_points]
+    equity_seq = [pt.equity for pt in result.equity_points]
     trade_pnls = [t.pnl for t in result.trades]
 
     return BacktestExecuteResponse(
@@ -97,11 +111,13 @@ async def execute(request: Request, req: BacktestExecuteRequest) -> BacktestExec
                 entry_time=t.entry_time, exit_time=t.exit_time, side=t.side,
                 entry_price=t.entry_price, exit_price=t.exit_price, size=t.size,
                 pnl=t.pnl, fees=t.fees,
+                entry_snapshot=t.entry_snapshot,
+                exit_snapshot=t.exit_snapshot,
             )
             for t in result.trades
         ],
         equity=[
-            BacktestEquityPointOut(bar_time=p.bar_time, equity=p.equity, position=p.position)
-            for p in result.equity_points
+            BacktestEquityPointOut(bar_time=pt.bar_time, equity=pt.equity, position=pt.position)
+            for pt in result.equity_points
         ],
     )

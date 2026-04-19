@@ -10,7 +10,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 from strategy_api.domain.candles import FPCandle, FPLevel
 from strategy_api.domain.features import FeatureSnapshot
@@ -123,12 +123,21 @@ class FeatureSnapshotOut(BaseModel):
         )
 
 
+class BacktestParams(BaseModel):
+    max_holding_bars: int = Field(default=30, ge=1, le=5000)
+    slope_n: int = Field(default=20, ge=1, le=500)
+    divergence_lookback: int = Field(default=8, ge=2, le=100)
+    stacked_min_ratio: Decimal = Field(default=Decimal("3"), ge=Decimal("1"), le=Decimal("20"))
+    value_area_coverage: Decimal = Field(default=Decimal("0.70"), gt=Decimal("0"), le=Decimal("1"))
+
+
 class BacktestExecuteRequest(BaseModel):
     symbol: str
     start: datetime
     end: datetime
     strategy: str = "divergence_v1"
     starting_capital: Decimal
+    params: BacktestParams | None = None
 
 
 class BacktestTradeOut(BaseModel):
@@ -140,6 +149,8 @@ class BacktestTradeOut(BaseModel):
     size: Decimal
     pnl: Decimal
     fees: Decimal
+    entry_snapshot: dict | None = None
+    exit_snapshot: dict | None = None
 
 
 class BacktestEquityPointOut(BaseModel):
