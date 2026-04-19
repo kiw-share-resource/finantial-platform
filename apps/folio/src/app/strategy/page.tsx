@@ -18,8 +18,8 @@ const STRATEGIES: Strategy[] = [
     tagline: 'Footprint, volume profile, delta divergence.',
     description:
       'See every trade at every price: who pressed the bid, who lifted the ask, where volume clustered, and when cumulative delta diverged from price.',
-    guideHref: '/strategy/order-flow',
-    liveHref: '/strategy/BTCUSDT',
+    guideHref: '/strategy/order-flow/docs/reference',
+    liveHref: '/strategy/order-flow/chart/BTCUSDT',
     status: 'live',
     bullets: [
       'Bid×Ask cells with HVN outlines and stacked-imbalance highlights',

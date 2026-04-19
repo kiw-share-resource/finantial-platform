@@ -46,6 +46,11 @@ const nextConfig: NextConfig = {
       { source: "/api/transactions/:path*", destination: "/api/folio/transactions/:path*", permanent: true },
       { source: "/api/widgets", destination: "/api/folio/widgets", permanent: true },
       { source: "/api/widgets/:path*", destination: "/api/folio/widgets/:path*", permanent: true },
+      // Strategy redesign — old routes move under /strategy/order-flow/*
+      { source: "/strategy/backtest", destination: "/strategy/order-flow/backtest", permanent: true },
+      { source: "/strategy/backtest/:id", destination: "/strategy/order-flow/backtest/:id", permanent: true },
+      // symbol routes: only uppercase [A-Z0-9]+ segments, and NOT the reserved names
+      { source: "/strategy/:symbol((?!order-flow$|backtest$|backtest/.*$)[A-Z0-9]+)", destination: "/strategy/order-flow/chart/:symbol", permanent: true },
     ];
   },
 };

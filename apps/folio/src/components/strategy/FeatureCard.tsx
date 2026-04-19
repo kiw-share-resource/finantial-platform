@@ -142,7 +142,7 @@ export function FeatureCard({
             − {exp.loss}
           </p>
           <Link
-            href={`/strategy/order-flow#${exp.guideAnchor}`}
+            href={`/strategy/order-flow/docs/reference#${exp.guideAnchor}`}
             style={{
               fontSize: 11,
               color: "var(--positive)",
