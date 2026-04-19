@@ -16,7 +16,7 @@ import type { FPCandle, FPLevel } from './types'
 export function aggregateByInterval(
   candles: FPCandle[],
   intervalMinutes: number,
-  bucketSize = 10,
+  _bucketSize = 10,
 ): FPCandle[] {
   if (intervalMinutes <= 1 || candles.length === 0) return candles
 
@@ -65,23 +65,9 @@ export function aggregateByInterval(
       }
     }
 
-    // Re-bucket fine 1m segments into coarser buckets so segment count stays
-    // roughly constant across timeframes (5m uses 5× the 1m bucket size).
-    const coarseBucket = bucketSize * intervalMinutes
-    const coarseMap = new Map<number, { ask: number; bid: number; askCount: number; bidCount: number }>()
-    for (const [price, entry] of levelMap) {
-      const floor = Math.floor(parseFloat(price) / coarseBucket) * coarseBucket
-      const slot = coarseMap.get(floor) ?? { ask: 0, bid: 0, askCount: 0, bidCount: 0 }
-      slot.ask += entry.ask
-      slot.bid += entry.bid
-      slot.askCount += entry.askCount
-      slot.bidCount += entry.bidCount
-      coarseMap.set(floor, slot)
-    }
-
-    const levels: FPLevel[] = Array.from(coarseMap.entries())
-      .map(([floor, { ask, bid, askCount, bidCount }]) => ({
-        price: floor.toString(),
+    const levels: FPLevel[] = Array.from(levelMap.entries())
+      .map(([price, { ask, bid, askCount, bidCount }]) => ({
+        price,
         buy_vol: ask.toString(),
         sell_vol: bid.toString(),
         buy_count: askCount,
