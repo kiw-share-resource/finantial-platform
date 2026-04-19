@@ -87,3 +87,52 @@ def test_round_trip_long_matches_hand_calculated_pnl() -> None:
     assert tr.exit_price == Decimal("65300")
     assert tr.pnl == Decimal("20") - Decimal("6.52")
     assert result.final_equity == Decimal("10000") + tr.pnl
+
+
+def test_trades_carry_entry_and_exit_snapshots() -> None:
+    from decimal import Decimal
+    from datetime import UTC, datetime, timedelta
+
+    from strategy_api.application.backtest_runner import BacktestRunner
+    from strategy_api.domain.candles import FPCandle
+    from strategy_api.domain.strategies import Signal
+    from strategy_api.domain.features import FeatureParams
+
+    def _bar(i: int, close: str) -> FPCandle:
+        t = datetime(2026, 4, 18, tzinfo=UTC) + timedelta(minutes=i)
+        return FPCandle(
+            open_time=t, close_time=t + timedelta(minutes=1),
+            open=Decimal(close), high=Decimal(close), low=Decimal(close),
+            close=Decimal(close), total_volume=Decimal("10"), delta=Decimal("0"),
+            levels=[], is_closed=True,
+        )
+
+    class _FixedScript:
+        key = "script"
+
+        def __init__(self) -> None:
+            self.i = 0
+
+        def on_bar(self, bar, features, position):  # type: ignore[no-untyped-def]
+            i = self.i
+            self.i += 1
+            if i == 0:
+                return Signal(target="long", size=Decimal("0.1"))
+            if i == 2:
+                return Signal(target="flat", size=Decimal("0"))
+            return Signal(target=position.side, size=position.size)
+
+    runner = BacktestRunner(
+        strategy=_FixedScript(),
+        starting_capital=Decimal("10000"),
+        feature_params=FeatureParams(),
+    )
+    bars = [_bar(0, "100"), _bar(1, "101"), _bar(2, "102"), _bar(3, "103")]
+    result = runner.run(candles=bars)
+
+    assert len(result.trades) == 1
+    t = result.trades[0]
+    assert t.entry_snapshot is not None
+    assert "current" in t.entry_snapshot
+    assert t.exit_snapshot is not None
+    assert "current" in t.exit_snapshot

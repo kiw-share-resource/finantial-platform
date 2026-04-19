@@ -7,7 +7,7 @@ and persisting BacktestResult.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
@@ -20,6 +20,7 @@ from strategy_api.domain.backtest.pnl import (
     mark_to_market,
 )
 from strategy_api.domain.candles import FPCandle
+from strategy_api.domain.features import FeatureParams, FeatureSnapshot
 from strategy_api.domain.strategies import Signal, Strategy
 
 
@@ -38,10 +39,31 @@ class BacktestResult:
     equity_points: tuple[EquityPoint, ...]
 
 
+def _snapshot_to_wire(snap: FeatureSnapshot) -> dict:
+    """Serialise the scalar ``current`` block of a FeatureSnapshot — matches the wire shape stored on BacktestTrade."""
+    return {
+        "current": {
+            "delta_trade": str(snap.delta_trade),
+            "cvd": str(snap.cvd),
+            "delta_bar": str(snap.delta_bar),
+            "poc_bar": str(snap.poc_bar) if snap.poc_bar is not None else None,
+            "value_area_bar": (
+                [str(snap.value_area_bar[0]), str(snap.value_area_bar[1])]
+                if snap.value_area_bar is not None
+                else None
+            ),
+            "stacked_imb_len_bar": snap.stacked_imb_len_bar,
+            "cvd_slope_n": str(snap.cvd_slope_n),
+            "divergence": snap.divergence,
+        },
+    }
+
+
 @dataclass
 class BacktestRunner:
     strategy: Strategy
     starting_capital: Decimal
+    feature_params: FeatureParams = field(default_factory=FeatureParams)
 
     def run(self, *, candles: Iterable[FPCandle]) -> BacktestResult:
         candles_list = list(candles)
@@ -53,7 +75,7 @@ class BacktestRunner:
                 equity_points=(),
             )
 
-        aggregator = FeatureAggregator()
+        aggregator = FeatureAggregator(self.feature_params)
         pnl = PnlState.initial(self.starting_capital)
         equity_points: list[EquityPoint] = []
         pending_signal: Signal | None = None
@@ -61,8 +83,11 @@ class BacktestRunner:
         for bar in candles_list:
             aggregator.on_close(bar)
             snapshot = aggregator.snapshot()
+            wire_snap = _snapshot_to_wire(snapshot)
 
             # Apply the PREVIOUS bar's pending signal at this bar's open.
+            # Tag the resulting fill(s) with the snapshot captured at this bar
+            # — that becomes the entry or exit trace attached to the trade.
             if pending_signal is not None:
                 result = next_bar_open_fill(
                     signal=pending_signal,
@@ -70,16 +95,14 @@ class BacktestRunner:
                     next_bar=bar,
                 )
                 if isinstance(result, Fill):
-                    pnl = apply_fill(pnl, result)
+                    pnl = apply_fill(pnl, result, snapshot=wire_snap)
                 elif isinstance(result, list):
                     for f in result:
-                        pnl = apply_fill(pnl, f)
+                        pnl = apply_fill(pnl, f, snapshot=wire_snap)
                 pending_signal = None
 
-            # Ask strategy for a signal on this bar's close.
             pending_signal = self.strategy.on_bar(bar, snapshot, pnl.position)
 
-            # Mark to market at this bar's close.
             equity = mark_to_market(pnl, mark_price=bar.close)
             equity_points.append(
                 EquityPoint(bar_time=bar.close_time, equity=equity, position=pnl.position.side)
