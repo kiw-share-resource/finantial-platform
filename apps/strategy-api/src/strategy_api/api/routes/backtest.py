@@ -13,7 +13,7 @@ Data source (same policy as /api/replay):
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -34,7 +34,7 @@ from strategy_api.domain.backtest.stats import (
 )
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.strategies.divergence_v1 import DivergenceV1
-from strategy_api.recording.replay import load_daily_candles, load_trades
+from strategy_api.recording.replay import load_trades
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,7 +46,13 @@ async def _load_candles_for_window(
     start: datetime,
     end: datetime,
 ) -> list[FPCandle]:
-    """Load 1m candles for [start, end]. Trades→aggregate for <7d old, daily candles for older."""
+    """Load 1m candles for [start, end] by reading trades and aggregating.
+
+    Both the live recorder and the binance.vision bulk ingest write to
+    folio-trades/, so one code path covers current-day and historical ranges.
+    The pre-aggregated folio-candles/ bucket is reserved for a future daily
+    rollup job; when it lands, flip a feature flag here to prefer it.
+    """
     recorder = request.app.state.recorder
     if recorder is None:
         raise HTTPException(503, detail="recording is disabled")
@@ -58,23 +64,9 @@ async def _load_candles_for_window(
     backend = recorder.backend
     bucket = entry.manager._bucket_size
     sym = symbol.upper()
-    now_utc = datetime.now(UTC)
-    boundary = now_utc - timedelta(days=7)
 
-    if start < boundary < end:
-        raise HTTPException(
-            400,
-            detail="range crosses the 7-day boundary; split into two requests",
-        )
-
-    if end > boundary:
-        trades = await load_trades(backend, sym, start, end)
-        candles = aggregate_minute_by_minute(trades, bucket)
-    else:
-        candles = await load_daily_candles(backend, sym, start, end)
-        candles = [c for c in candles if start <= c.open_time < end]
-
-    return candles
+    trades = await load_trades(backend, sym, start, end)
+    return aggregate_minute_by_minute(trades, bucket)
 
 
 def _build_strategy(key: str, starting_capital: Decimal):
