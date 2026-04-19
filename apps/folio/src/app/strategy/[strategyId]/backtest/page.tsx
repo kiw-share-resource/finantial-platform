@@ -40,6 +40,7 @@ export default function BacktestIndexPage() {
         end: new Date(v.end).toISOString(),
         strategy: v.strategy,
         starting_capital: v.starting_capital,
+        params: v.params,
       }),
     });
     const body = await r.json();
