@@ -8,7 +8,7 @@ from decimal import Decimal
 from strategy_api.application.feature_aggregator import FeatureAggregator
 from strategy_api.domain.candles import FPCandle, FPLevel
 from strategy_api.domain.events import TradeEvent
-from strategy_api.domain.features import HISTORY_LENGTH
+from strategy_api.domain.features import HISTORY_LENGTH, FeatureParams
 
 
 def _trade(ts_ns: int, qty: str, *, is_buyer_maker: bool) -> TradeEvent:
@@ -97,9 +97,6 @@ def test_feature_aggregator_is_symbol_agnostic() -> None:
     agg = FeatureAggregator()
     agg.on_trade(_trade(1, "1", is_buyer_maker=False))
     assert agg.snapshot().cvd == Decimal("1")
-
-
-from strategy_api.domain.features import FeatureParams
 
 
 def _bar_with_levels(ts_s: int, close_px: str, levels: list[FPLevel]) -> FPCandle:

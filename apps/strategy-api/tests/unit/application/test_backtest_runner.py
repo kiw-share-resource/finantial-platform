@@ -90,13 +90,13 @@ def test_round_trip_long_matches_hand_calculated_pnl() -> None:
 
 
 def test_trades_carry_entry_and_exit_snapshots() -> None:
-    from decimal import Decimal
     from datetime import UTC, datetime, timedelta
+    from decimal import Decimal
 
     from strategy_api.application.backtest_runner import BacktestRunner
     from strategy_api.domain.candles import FPCandle
-    from strategy_api.domain.strategies import Signal
     from strategy_api.domain.features import FeatureParams
+    from strategy_api.domain.strategies import Signal
 
     def _bar(i: int, close: str) -> FPCandle:
         t = datetime(2026, 4, 18, tzinfo=UTC) + timedelta(minutes=i)

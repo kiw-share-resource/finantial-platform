@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
 
-import { BacktestTradeTable } from "@/components/strategy/BacktestTradeTable";
+import { BacktestTradeTable, type BacktestTrade } from "@/components/strategy/BacktestTradeTable";
 
 describe("BacktestTradeTable", () => {
   it("renders one row per trade", () => {
@@ -46,7 +46,7 @@ describe("BacktestTradeTable", () => {
 });
 
 describe("BacktestTradeTable — expandable rows", () => {
-  const tradeWithSnapshots = {
+  const tradeWithSnapshots: BacktestTrade = {
     entry_time: "2026-04-18T00:01:00Z",
     exit_time: "2026-04-18T00:05:00Z",
     side: "long" as const,

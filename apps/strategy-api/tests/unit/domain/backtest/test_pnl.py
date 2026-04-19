@@ -95,9 +95,10 @@ def test_mark_to_market_short() -> None:
 
 
 def test_trade_record_has_snapshot_fields() -> None:
-    from strategy_api.domain.backtest.pnl import TradeRecord
     from datetime import UTC, datetime
     from decimal import Decimal
+
+    from strategy_api.domain.backtest.pnl import TradeRecord
 
     tr = TradeRecord(
         entry_time=datetime.fromtimestamp(0, tz=UTC),
@@ -114,10 +115,11 @@ def test_trade_record_has_snapshot_fields() -> None:
 
 
 def test_apply_open_with_snapshot_preserves_it_through_close() -> None:
-    from strategy_api.domain.backtest.fill import Fill
-    from strategy_api.domain.backtest.pnl import PnlState, apply_fill
     from datetime import UTC, datetime
     from decimal import Decimal
+
+    from strategy_api.domain.backtest.fill import Fill
+    from strategy_api.domain.backtest.pnl import PnlState, apply_fill
 
     open_fill = Fill(
         side="long", size=Decimal("0.1"), price=Decimal("100"),

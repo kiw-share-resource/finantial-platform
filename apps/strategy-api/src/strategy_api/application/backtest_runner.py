@@ -39,7 +39,7 @@ class BacktestResult:
     equity_points: tuple[EquityPoint, ...]
 
 
-def _snapshot_to_wire(snap: FeatureSnapshot) -> dict:
+def _snapshot_to_wire(snap: FeatureSnapshot) -> dict[str, object]:
     """Serialise the scalar ``current`` block of a FeatureSnapshot — matches the wire shape stored on BacktestTrade."""
     return {
         "current": {
