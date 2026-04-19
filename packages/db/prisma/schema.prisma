@@ -21,6 +21,7 @@ model User {
   holdings      Holding[]
   sessions      Session[]
   activityLogs  ActivityLog[]
+  backtestRuns  BacktestRun[]
 }
 
 model ActivityLog {
@@ -153,4 +154,62 @@ model PriceHistory {
   asset Asset @relation(fields: [assetSymbol], references: [symbol])
 
   @@index([assetSymbol, date])
+}
+
+model BacktestRun {
+  id              String    @id @default(cuid())
+  userId          String
+  symbol          String
+  startTime       DateTime
+  endTime         DateTime
+  strategyKey     String
+  startingCapital Decimal
+  status          String    // 'queued' | 'running' | 'done' | 'error'
+  progressPct     Int       @default(0)
+  errorMessage    String?
+
+  finalEquity     Decimal?
+  sharpe          Float?
+  maxDrawdownPct  Float?
+  winRate         Float?
+  profitFactor    Float?
+  tradeCount      Int?
+
+  createdAt       DateTime  @default(now())
+  completedAt     DateTime?
+
+  user    User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trades  BacktestTrade[]
+  equity  BacktestEquityPoint[]
+
+  @@index([userId, createdAt])
+}
+
+model BacktestTrade {
+  id         String   @id @default(cuid())
+  runId      String
+  entryTime  DateTime
+  exitTime   DateTime
+  side       String    // 'long' | 'short'
+  entryPrice Decimal
+  exitPrice  Decimal
+  size       Decimal
+  pnl        Decimal
+  fees       Decimal
+
+  run        BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, entryTime])
+}
+
+model BacktestEquityPoint {
+  id       String   @id @default(cuid())
+  runId    String
+  barTime  DateTime
+  equity   Decimal
+  position String    // 'flat' | 'long' | 'short'
+
+  run      BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, barTime])
 }
