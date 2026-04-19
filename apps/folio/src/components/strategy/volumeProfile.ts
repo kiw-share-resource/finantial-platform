@@ -9,6 +9,10 @@ export interface ProfileBucket {
   ask: number
   /** Sum of sell_vol (aggressor hit bid). */
   bid: number
+  /** Sum of buy_count (trade count, aggressors lifting ask). */
+  askCount: number
+  /** Sum of sell_count (trade count, aggressors hitting bid). */
+  bidCount: number
 }
 
 /** Decimal places needed to losslessly display a multiple of `bucketSize`. */
@@ -39,11 +43,13 @@ export function aggregateVolumeProfile(
       const price = roundToBucket(step * bucketSize, bucketSize, decimals)
       let entry = byStep.get(step)
       if (!entry) {
-        entry = { step, price, ask: 0, bid: 0 }
+        entry = { step, price, ask: 0, bid: 0, askCount: 0, bidCount: 0 }
         byStep.set(step, entry)
       }
       entry.ask += parseFloat(lv.buy_vol)
       entry.bid += parseFloat(lv.sell_vol)
+      entry.askCount += lv.buy_count ?? 0
+      entry.bidCount += lv.sell_count ?? 0
     }
   }
   return Array.from(byStep.values()).sort((a, b) => a.step - b.step)

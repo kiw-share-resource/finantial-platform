@@ -31,22 +31,55 @@ describe('aggregateByInterval', () => {
     expect(parseFloat(c.low)).toBe(95)
     expect(parseFloat(c.total_volume)).toBe(15)
     expect(parseFloat(c.delta)).toBe(-5)
-    expect(c.levels).toHaveLength(5)
+    // prices 100–104 all round to bucketIdx=10 → coarseIdx=10 → coarsePrice=100
+    expect(c.levels).toHaveLength(1)
+    expect(parseFloat(c.levels[0].price)).toBe(100)
   })
 
-  it('sums ask/bid per price across levels in the group', () => {
+  it('sums ask/bid per price across levels in different coarse buckets', () => {
+    // bucketSize=10 (default), intervalMinutes=5 → coarse step = 50 price units
+    // price 100 → bucketIdx=10 → coarseIdx=10 → coarsePrice=100
+    // price 200 → bucketIdx=20 → coarseIdx=20 → coarsePrice=200  (separate bucket)
     const candles = [
-      makeCandle('2024-01-01T00:00:00Z', { levels: [[100, 1, 2], [110, 3, 4]] }),
-      makeCandle('2024-01-01T00:01:00Z', { levels: [[100, 5, 6], [110, 7, 8]] }),
+      makeCandle('2024-01-01T00:00:00Z', { levels: [[100, 1, 2], [200, 3, 4]] }),
+      makeCandle('2024-01-01T00:01:00Z', { levels: [[100, 5, 6], [200, 7, 8]] }),
     ]
     const agg = aggregateByInterval(candles, 5)
     expect(agg).toHaveLength(1)
     const lv100 = agg[0].levels.find((l) => parseFloat(l.price) === 100)!
-    const lv110 = agg[0].levels.find((l) => parseFloat(l.price) === 110)!
+    const lv200 = agg[0].levels.find((l) => parseFloat(l.price) === 200)!
     expect(parseFloat(lv100.buy_vol)).toBe(6)
     expect(parseFloat(lv100.sell_vol)).toBe(8)
-    expect(parseFloat(lv110.buy_vol)).toBe(10)
-    expect(parseFloat(lv110.sell_vol)).toBe(12)
+    expect(parseFloat(lv200.buy_vol)).toBe(10)
+    expect(parseFloat(lv200.sell_vol)).toBe(12)
+  })
+
+  it('merges adjacent 1m price levels into coarser buckets at 5m', () => {
+    // prices 100 and 110 both live in the same coarse bucket (coarsePrice=100)
+    // because floor(round(110/10)/5)*5*10 = floor(11/5)*5*10 = 10*10 = 100
+    const candles = [
+      makeCandle('2024-01-01T00:00:00Z', { levels: [[100, 1, 2], [110, 3, 4]] }),
+    ]
+    const agg = aggregateByInterval(candles, 5)
+    expect(agg).toHaveLength(1)
+    expect(agg[0].levels).toHaveLength(1)
+    expect(parseFloat(agg[0].levels[0].price)).toBe(100)
+    expect(parseFloat(agg[0].levels[0].buy_vol)).toBe(4)
+    expect(parseFloat(agg[0].levels[0].sell_vol)).toBe(6)
+  })
+
+  it('accumulates buy_count and sell_count when re-bucketing', () => {
+    const candles = [
+      makeCandle('2024-01-01T00:00:00Z', { levels: [[100, 1, 2, 3, 4], [200, 5, 6, 7, 8]] }),
+      makeCandle('2024-01-01T00:01:00Z', { levels: [[100, 1, 1, 2, 2]] }),
+    ]
+    const agg = aggregateByInterval(candles, 5)
+    const lv100 = agg[0].levels.find((l) => parseFloat(l.price) === 100)!
+    const lv200 = agg[0].levels.find((l) => parseFloat(l.price) === 200)!
+    expect(lv100.buy_count).toBe(3 + 2)
+    expect(lv100.sell_count).toBe(4 + 2)
+    expect(lv200.buy_count).toBe(7)
+    expect(lv200.sell_count).toBe(8)
   })
 
   it('splits into multiple groups when candles span multiple interval windows', () => {

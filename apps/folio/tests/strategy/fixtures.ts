@@ -1,7 +1,7 @@
 import type { FPCandle, FPLevel } from '@/components/strategy/types'
 
 export interface MakeCandleOpts {
-  levels?: Array<[price: number, buyVol: number, sellVol: number]>
+  levels?: Array<[price: number, buyVol: number, sellVol: number, buyCount?: number, sellCount?: number]>
   open?: number
   high?: number
   low?: number
@@ -12,10 +12,12 @@ export interface MakeCandleOpts {
 }
 
 export function makeCandle(openTime: string, opts: MakeCandleOpts = {}): FPCandle {
-  const levels: FPLevel[] = (opts.levels ?? [[65000, 0.9, 0.6]]).map(([p, b, s]) => ({
+  const levels: FPLevel[] = (opts.levels ?? [[65000, 0.9, 0.6]]).map(([p, b, s, bc = 0, sc = 0]) => ({
     price: String(p),
     buy_vol: String(b),
     sell_vol: String(s),
+    buy_count: bc,
+    sell_count: sc,
   }))
   const totalVol = opts.totalVolume ?? levels.reduce(
     (acc, lv) => acc + parseFloat(lv.buy_vol) + parseFloat(lv.sell_vol),
