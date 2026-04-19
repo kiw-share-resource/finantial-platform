@@ -34,5 +34,24 @@ services:
       timeout: 5s
       retries: 3
 
+  minio:
+    image: minio/minio:latest
+    container_name: folio-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: folio
+      MINIO_ROOT_PASSWORD: folio123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - folio_miniodata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   folio_pgdata:
+  folio_miniodata:
