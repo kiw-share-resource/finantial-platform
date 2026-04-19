@@ -1,22 +1,54 @@
-"""Strategy abstract base class. Signatures only; no default behavior in MVP."""
+"""Bar-level Strategy Protocol + Signal / Position value types.
 
-from abc import ABC, abstractmethod
+Spec #3: strategies react only on closed bars. Spec #5 will add on_trade()
+for sub-bar fills; this Protocol extends by adding an optional method,
+so every Spec #3 strategy stays forward-compatible.
+"""
 
-from strategy_api.domain.book.order_book import OrderBook
-from strategy_api.domain.events import DepthEvent, TradeEvent
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal, Protocol, runtime_checkable
+
+from strategy_api.domain.candles import FPCandle
+from strategy_api.domain.features import FeatureSnapshot
+
+Side = Literal["flat", "long", "short"]
 
 
-class Strategy(ABC):
-    """Base interface every concrete strategy satisfies.
+@dataclass(frozen=True)
+class Signal:
+    """Strategy's desired target position at the end of a bar."""
 
-    MVP: read-only signals only. Execution adapters (orders/positions) land in a later spec.
-    """
+    target: Side
+    size: Decimal  # base-unit size for a long/short target; ignored when target='flat'
 
-    @abstractmethod
-    def name(self) -> str: ...
 
-    @abstractmethod
-    def on_depth(self, book: OrderBook, event: DepthEvent) -> None: ...
+@dataclass(frozen=True)
+class Position:
+    """Current position state passed into strategy.on_bar()."""
 
-    @abstractmethod
-    def on_trade(self, book: OrderBook, event: TradeEvent) -> None: ...
+    side: Side
+    size: Decimal
+    entry_price: Decimal
+    entry_time: datetime | None
+
+    @staticmethod
+    def flat() -> "Position":
+        return Position(side="flat", size=Decimal("0"), entry_price=Decimal("0"), entry_time=None)
+
+
+@runtime_checkable
+class Strategy(Protocol):
+    """Bar-level strategy — returns the desired target position for the next bar."""
+
+    key: str
+
+    def on_bar(
+        self,
+        bar: FPCandle,
+        features: FeatureSnapshot,
+        position: Position,
+    ) -> Signal: ...
