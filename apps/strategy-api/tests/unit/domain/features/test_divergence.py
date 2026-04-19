@@ -17,10 +17,12 @@ def test_divergence_returns_none_for_short_series() -> None:
 
 
 def test_divergence_bullish_when_price_lower_low_cvd_higher_low() -> None:
-    # price: pivot 1 at 100, pivot 2 at 95 (lower low)
-    # cvd:  pivot 1 at -50, pivot 2 at -20 (higher low)
-    closes = _s([100, 95, 100, 95, 100])
-    cvds = _s([-50, -30, -40, -20, -30])
+    # With lookback=4 on a 5-point series, lb = min(4, 5//2) = 2
+    # earlier window = indexes 1..2, recent window = indexes 3..4
+    # closes: earlier [90, 95] → low 90; recent [85, 92] → low 85 → lower low
+    # cvds:   earlier [-40, -30] → low -40; recent [-20, -15] → low -20 → higher low
+    closes = _s([100, 90, 95, 85, 92])
+    cvds = _s([-50, -40, -30, -20, -15])
     assert price_cvd_divergence(closes, cvds, lookback=4) == "bullish"
 
 
