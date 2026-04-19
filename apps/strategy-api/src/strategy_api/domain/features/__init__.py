@@ -14,6 +14,7 @@ from typing import Literal
 
 from strategy_api.domain.features.delta import cvd, delta_bar, delta_trade
 from strategy_api.domain.features.divergence import price_cvd_divergence
+from strategy_api.domain.features.params import FeatureParams
 from strategy_api.domain.features.profile import poc, stacked_imbalance_len, value_area
 from strategy_api.domain.features.slope import cvd_slope
 
@@ -43,6 +44,7 @@ class FeatureSnapshot:
 
 
 __all__ = [
+    "FeatureParams",
     "FeatureSnapshot",
     "HISTORY_LENGTH",
     "DivergenceState",
