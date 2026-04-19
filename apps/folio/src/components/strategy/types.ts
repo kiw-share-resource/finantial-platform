@@ -4,6 +4,8 @@ export interface FPLevel {
   price: string;
   buy_vol: string;
   sell_vol: string;
+  buy_count: number;
+  sell_count: number;
 }
 
 export interface FPCandle {

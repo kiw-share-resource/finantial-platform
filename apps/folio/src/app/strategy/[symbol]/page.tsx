@@ -9,6 +9,7 @@ import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
 import { DeltaDivergenceChart } from '@/components/strategy/DeltaDivergenceChart'
 import { SymbolPicker } from '@/components/strategy/SymbolPicker'
+import { ReplayForm } from '@/components/strategy/ReplayForm'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
@@ -27,6 +28,51 @@ const WINDOW_SIZE = 500
 const PROFILE_WIDTH = 110
 const FOOTPRINT_HEIGHT = 680
 const VISIBLE_CANDLES = 15
+
+function bucketDecimalsFor(n: number): number {
+  if (n >= 10) return 0
+  if (n >= 1) return 1
+  if (n >= 0.01) return 2
+  if (n >= 0.0001) return 4
+  return 6
+}
+
+function formatCell(n: number): string {
+  return '$' + n.toFixed(bucketDecimalsFor(n))
+}
+
+function formatHm(ms: number): string {
+  const d = new Date(ms)
+  const h = String(d.getUTCHours()).padStart(2, '0')
+  const m = String(d.getUTCMinutes()).padStart(2, '0')
+  return `${h}:${m}`
+}
+
+function formatDuration(totalMinutes: number): string {
+  if (totalMinutes < 60) return `${totalMinutes}m`
+  const h = Math.floor(totalMinutes / 60)
+  const m = totalMinutes % 60
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
+const SELECT_CSS = `
+  .of-select {
+    appearance: none; -webkit-appearance: none;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 28px 5px 10px;
+    min-height: 28px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 9px center;
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.12s;
+  }
+  .of-select:hover { border-color: var(--text-subtle); }
+  .of-select:focus-visible { border-color: var(--positive); outline: 2px solid var(--positive); outline-offset: 1px; }
+`
 
 export default function StrategySymbolPage() {
   const { symbol: rawSymbol } = useParams<{ symbol: string }>()
@@ -47,9 +93,7 @@ export default function StrategySymbolPage() {
       .catch(() => {
         if (!cancelled) setSymbolConfigs([])
       })
-    return () => {
-      cancelled = true
-    }
+    return () => { cancelled = true }
   }, [])
 
   const availableSymbols = symbolConfigs?.map((c) => c.symbol) ?? null
@@ -62,21 +106,40 @@ export default function StrategySymbolPage() {
   )
 
   const [interval, setInterval_] = useState<Interval>('1m')
-  const [mode, setMode] = useState<FootprintMode>('bidAsk')
+  const [mode, setMode] = useState<FootprintMode>('count')
   const [candles, setCandles] = useState<FPCandle[]>([])
   const [conn, setConn] = useState<ConnState>('connecting')
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState<{ start: number; end: number } | null>(null)
+  const [replayRange, setReplayRange] = useState<{ start: string; end: string } | null>(null)
+  const [replayCandles, setReplayCandles] = useState<FPCandle[] | null>(null)
+  const inReplay = replayRange !== null
   const wsRef = useRef<WebSocket | null>(null)
   const zoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Debounced zoom handler: fires only after user stops dragging the slider
-  // for ~200ms, avoiding one-setState-per-pixel while a drag is in flight.
+  // Debounced zoom: avoids one-setState-per-pixel while dragging.
   const handleZoomChange = useCallback((z: { start: number; end: number }) => {
     if (zoomTimeoutRef.current) clearTimeout(zoomTimeoutRef.current)
-    zoomTimeoutRef.current = setTimeout(() => {
-      setZoom(z)
-    }, 200)
+    zoomTimeoutRef.current = setTimeout(() => setZoom(z), 200)
+  }, [])
+
+  // Fetch replay data BEFORE switching inReplay to true so the live WS stays
+  // connected during loading and we never enter a limbo state on fetch failure.
+  const loadReplay = useCallback(async (startIso: string, endIso: string) => {
+    // datetime-local gives local time; convert to UTC so the server window matches.
+    const startUtc = new Date(startIso).toISOString()
+    const endUtc = new Date(endIso).toISOString()
+    const url = `/api/strategy/api/replay?symbol=${symbol}&start=${encodeURIComponent(startUtc)}&end=${encodeURIComponent(endUtc)}&interval=1m`
+    const r = await fetch(url)
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    const data = (await r.json()) as FPCandle[]
+    setReplayRange({ start: startIso, end: endIso })
+    setReplayCandles(data)
+  }, [symbol])
+
+  const goLive = useCallback(() => {
+    setReplayRange(null)
+    setReplayCandles(null)
   }, [])
 
   useEffect(() => {
@@ -86,10 +149,10 @@ export default function StrategySymbolPage() {
   }, [])
 
   useEffect(() => {
+    if (inReplay) return
     const base = process.env.NEXT_PUBLIC_STRATEGY_WS_URL ??
       `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/strategy`
-    // Backend only emits 1m candles — larger intervals (5m/15m/30m) are
-    // aggregated client-side from the 1m stream.
+    // Backend only emits 1m candles; larger intervals are aggregated client-side.
     const url = `${base}/ws/candles/${symbol}?interval=1m`
     let cancelled = false
     setCandles([])
@@ -114,18 +177,15 @@ export default function StrategySymbolPage() {
       ws.close()
       wsRef.current = null
     }
-  }, [symbol])
+  }, [symbol, inReplay])
 
-  // Re-aggregate the 1m buffer into the selected interval.
-  const displayCandles = useMemo(
-    () => aggregateByInterval(candles, INTERVAL_MINUTES[interval]),
-    [candles, interval],
+  const displayBucketSize = bucketSize * INTERVAL_MINUTES[interval]
+
+  const displayCandles: FPCandle[] = useMemo(
+    () => aggregateByInterval(inReplay ? (replayCandles ?? []) : candles, INTERVAL_MINUTES[interval], bucketSize),
+    [candles, interval, inReplay, replayCandles, bucketSize],
   )
 
-  // yAxis range tracks the visible zoom window. When user drags the
-  // slider, the debounced zoom state updates, and priceRange recomputes
-  // from just the candles in that window — so scrolling through time
-  // refits the yAxis to whatever prices traded in that slice.
   const priceRange = useMemo(() => {
     let slice: FPCandle[]
     if (zoom && displayCandles.length > 0) {
@@ -137,32 +197,50 @@ export default function StrategySymbolPage() {
     }
     const raw = computePriceRange(
       slice.length > 0 ? slice : displayCandles.slice(-VISIBLE_CANDLES),
-      { minPad: bucketSize },
+      { minPad: displayBucketSize },
     )
     return {
-      priceMin: Math.floor(raw.priceMin / bucketSize) * bucketSize,
-      priceMax: Math.ceil(raw.priceMax / bucketSize) * bucketSize,
+      priceMin: Math.floor(raw.priceMin / displayBucketSize) * displayBucketSize,
+      priceMax: Math.ceil(raw.priceMax / displayBucketSize) * displayBucketSize,
     }
-  }, [displayCandles, zoom, bucketSize])
+  }, [displayCandles, zoom, displayBucketSize])
+
+  // Visible window — derived from the ECharts zoom slider so the "timeframe"
+  // (start/end wall clock + duration) follows whatever the user is viewing.
+  const visibleWindow = useMemo(() => {
+    if (displayCandles.length === 0) return null
+    const start = zoom?.start ?? (((displayCandles.length - Math.min(VISIBLE_CANDLES, displayCandles.length)) / displayCandles.length) * 100)
+    const end = zoom?.end ?? 100
+    const lo = Math.max(0, Math.floor((displayCandles.length * start) / 100))
+    const hi = Math.min(displayCandles.length, Math.ceil((displayCandles.length * end) / 100))
+    if (hi <= lo) return null
+    const first = displayCandles[lo]
+    const last = displayCandles[hi - 1]
+    if (!first || !last) return null
+    const startMs = Date.parse(first.open_time)
+    // include the last candle's own duration so the window closes at close_time
+    const endMs = Date.parse(last.open_time) + INTERVAL_MINUTES[interval] * 60_000
+    const durMin = Math.max(1, Math.round((endMs - startMs) / 60_000))
+    return { startMs, endMs, durMin, count: hi - lo }
+  }, [displayCandles, zoom, interval])
 
   const headerStatus = useMemo(() => {
+    if (inReplay && replayRange) {
+      const fmt = (s: string) => s.slice(0, 16).replace('T', ' ')
+      return `Replaying ${fmt(replayRange.start)} → ${fmt(replayRange.end)}`
+    }
     if (conn === 'connecting') return 'connecting…'
     if (conn === 'open') return 'live'
     return 'disconnected'
-  }, [conn])
+  }, [conn, inReplay, replayRange])
 
   if (symbolNotSupported) {
     return (
       <section style={{ maxWidth: 720, margin: '60px auto', padding: '0 24px', textAlign: 'center' }}>
-        <div
-          style={{
-            fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em',
-            color: 'var(--text-muted)', marginBottom: 10,
-          }}
-        >
+        <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--text-muted)', marginBottom: 10 }}>
           Strategy · Order Flow
         </div>
-        <h1 style={{ fontSize: 24, fontWeight: 300, margin: 0 }}>
+        <h1 style={{ fontSize: 24, fontWeight: 300, margin: 0, color: 'var(--text)' }}>
           Symbol <code>{symbol}</code> is not supported
         </h1>
         <p style={{ marginTop: 12, color: 'var(--text-muted)', lineHeight: 1.6 }}>
@@ -171,11 +249,7 @@ export default function StrategySymbolPage() {
         </p>
         <Link
           href="/strategy"
-          style={{
-            display: 'inline-block', marginTop: 18, padding: '8px 16px',
-            border: '1px solid var(--positive)', borderRadius: 4, fontSize: 13,
-            color: 'var(--positive)', textDecoration: 'none',
-          }}
+          style={{ display: 'inline-block', marginTop: 18, padding: '8px 16px', border: '1px solid var(--positive)', borderRadius: 4, fontSize: 13, color: 'var(--positive)', textDecoration: 'none' }}
         >
           ← Back to strategy
         </Link>
@@ -184,30 +258,101 @@ export default function StrategySymbolPage() {
   }
 
   return (
-    <section style={{ width: '100%', margin: '0 auto', padding: '16px 0' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Link href="/strategy" style={{ fontSize: 13, color: 'var(--text-muted)', textDecoration: 'none' }}>
+    <section style={{ width: '100%', margin: '0 auto', padding: '16px 24px 48px', color: 'var(--text)' }}>
+      <style>{SELECT_CSS}</style>
+
+      {/* Breadcrumb — Muji-style minimal nav */}
+      <nav
+        aria-label="Breadcrumb"
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0' }}
+      >
+        <Link
+          href="/strategy"
+          style={{ fontSize: 12, lineHeight: 1.55, color: 'var(--text-muted)', textDecoration: 'none' }}
+        >
           ← strategy
         </Link>
         <Link
           href="/strategy/order-flow"
-          style={{ fontSize: 12, color: '#8ab4f8', textDecoration: 'none' }}
+          style={{ fontSize: 12, lineHeight: 1.55, color: 'var(--positive)', textDecoration: 'none' }}
         >
-          📖 guide
+          guide →
         </Link>
-      </div>
+      </nav>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '12px 0 16px' }}>
-        <div>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>
-            Strategy · Order Flow
-          </div>
-          <h1 style={{ fontSize: 24, margin: '2px 0 0' }}>{symbol}</h1>
-          <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-            {displayCandles.length} {interval} candles · {headerStatus}
-          </p>
+      {/* Header — eyebrow + thin-weight title + muted status */}
+      <header style={{ padding: '28px 0 24px', borderBottom: '1px solid var(--border)' }}>
+        <div
+          style={{
+            fontSize: 10,
+            textTransform: 'uppercase',
+            letterSpacing: '0.12em',
+            color: 'var(--text-muted)',
+            fontWeight: 500,
+            marginBottom: 10,
+          }}
+        >
+          Strategy · Order Flow
         </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <h1
+          style={{
+            fontSize: 32,
+            fontWeight: 300,
+            letterSpacing: '-0.02em',
+            lineHeight: 1.2,
+            margin: 0,
+            color: 'var(--text)',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {symbol}
+        </h1>
+        <p style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--text-subtle)', margin: '10px 0 0', fontWeight: 400 }}>
+          {displayCandles.length} {interval} candles · {headerStatus}
+        </p>
+      </header>
+
+      {/* Error banner */}
+      {error && (
+        <div
+          style={{
+            padding: '10px 14px',
+            marginTop: 20,
+            background: 'var(--warning-bg)',
+            border: '1px solid var(--negative)',
+            borderRadius: 4,
+            color: 'var(--negative)',
+            fontSize: 13,
+            lineHeight: 1.55,
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {/* Chart card — Muji: 6px radius, hairline border, no shadow */}
+      <div
+        style={{
+          marginTop: 24,
+          background: 'var(--card)',
+          border: '1px solid var(--border)',
+          borderRadius: 6,
+          overflow: 'hidden',
+        }}
+      >
+
+        {/* Toolbar — generous padding, subtle section-bg, Muji spacing */}
+        <div
+          style={{
+            padding: '14px 20px',
+            borderBottom: '1px solid var(--border)',
+            background: 'var(--section-bg)',
+            display: 'flex',
+            gap: 10,
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+        >
           {availableSymbols && availableSymbols.length > 0 && (
             <SymbolPicker
               symbols={availableSymbols}
@@ -215,99 +360,148 @@ export default function StrategySymbolPage() {
               onChange={(s) => router.push(`/strategy/${s}`)}
             />
           )}
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['bidAsk', 'volume'] as FootprintMode[]).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                style={{
-                  border: 'none',
-                  borderRadius: 4,
-                  padding: '4px 10px',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  background: mode === m ? 'var(--accent, #26a69a)' : 'var(--surface-2, #2a2a2a)',
-                  color: mode === m ? '#fff' : 'var(--text-muted, #888)',
-                }}
-              >
-                {m === 'bidAsk' ? 'Bid×Ask' : 'Volume'}
-              </button>
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['1m', '5m', '15m', '30m'] as Interval[]).map((v) => (
-              <button
-                key={v}
-                onClick={() => setInterval_(v)}
-                style={{
-                  border: 'none',
-                  borderRadius: 4,
-                  padding: '4px 10px',
-                  cursor: 'pointer',
-                  fontSize: 12,
-                  background: interval === v ? 'var(--accent, #26a69a)' : 'var(--surface-2, #2a2a2a)',
-                  color: interval === v ? '#fff' : 'var(--text-muted, #888)',
-                }}
-              >
-                {v}
-              </button>
-            ))}
-          </div>
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as FootprintMode)}
+            className="of-select"
+            aria-label="Display mode"
+          >
+            <option value="bidAsk">Bid×Ask</option>
+            <option value="volume">Volume</option>
+            <option value="count">Count</option>
+          </select>
+          <select
+            value={interval}
+            onChange={(e) => setInterval_(e.target.value as Interval)}
+            className="of-select"
+            aria-label="Candle interval"
+          >
+            <option value="1m">1m</option>
+            <option value="5m">5m</option>
+            <option value="15m">15m</option>
+            <option value="30m">30m</option>
+          </select>
+          <ReplayForm onLoad={loadReplay} onLive={goLive} live={!inReplay} />
         </div>
-      </div>
 
-      {error && (
+        {/* Visible-window strip — the timeframe follows the chart's dataZoom slider */}
         <div
           style={{
-            padding: '8px 12px',
-            marginBottom: 12,
-            background: '#3a1a1a',
-            border: '1px solid #ef5350',
-            borderRadius: 4,
-            color: '#ef5350',
-            fontSize: 13,
+            padding: '10px 20px',
+            borderBottom: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            flexWrap: 'wrap',
+            fontSize: 11,
+            color: 'var(--text-muted)',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            background: 'var(--card)',
           }}
         >
-          {error}
+          <span style={{ letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: 'Inter, sans-serif', fontWeight: 500 }}>
+            Window
+          </span>
+          {visibleWindow ? (
+            <>
+              <span style={{ color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
+                {formatHm(visibleWindow.startMs)} → {formatHm(visibleWindow.endMs)} UTC
+              </span>
+              <span style={{ color: 'var(--text-subtle)' }}>·</span>
+              <span style={{ color: 'var(--text-subtle)' }}>{formatDuration(visibleWindow.durMin)}</span>
+              <span style={{ color: 'var(--text-subtle)' }}>·</span>
+              <span style={{ color: 'var(--text-subtle)' }}>{visibleWindow.count} × {interval}</span>
+            </>
+          ) : (
+            <span style={{ color: 'var(--text-subtle)' }}>—</span>
+          )}
         </div>
-      )}
 
-      {candles.length === 0 && conn === 'connecting' ? (
-        <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted, #888)' }}>
-          Loading…
+        {/* Cell-size calculation strip — per-interval price bucket math */}
+        <div
+          style={{
+            padding: '10px 20px',
+            borderBottom: '1px solid var(--border)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            flexWrap: 'wrap',
+            fontSize: 11,
+            color: 'var(--text-muted)',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            background: 'var(--card)',
+          }}
+        >
+          <span style={{ letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: 'Inter, sans-serif', fontWeight: 500 }}>
+            Cell size
+          </span>
+          <span style={{ color: 'var(--text-subtle)' }}>
+            base={formatCell(bucketSize)} × interval_min
+          </span>
+          <span style={{ flex: 1, height: 1, background: 'var(--border)', minWidth: 20 }} />
+          {(['1m', '5m', '15m', '30m'] as const).map((iv) => {
+            const n = INTERVAL_MINUTES[iv]
+            const cell = bucketSize * n
+            const isActive = iv === interval
+            return (
+              <button
+                key={iv}
+                type="button"
+                onClick={() => setInterval_(iv)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'baseline',
+                  gap: 6,
+                  padding: '4px 10px',
+                  borderRadius: 4,
+                  border: `1px solid ${isActive ? 'var(--positive)' : 'var(--border)'}`,
+                  background: isActive ? 'color-mix(in srgb, var(--positive) 10%, var(--card))' : 'transparent',
+                  color: isActive ? 'var(--text)' : 'var(--text-muted)',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  fontSize: 11,
+                }}
+                aria-pressed={isActive}
+                aria-label={`Switch to ${iv} interval, cell size ${formatCell(cell)}`}
+              >
+                <span style={{ fontWeight: 600, color: isActive ? 'var(--text)' : 'var(--text-subtle)' }}>{iv}</span>
+                <span>= {bucketSize.toFixed(bucketDecimalsFor(bucketSize))} × {n}</span>
+                <span style={{ color: isActive ? 'var(--positive)' : 'var(--text-muted)', fontWeight: 500 }}>
+                  {formatCell(cell)}
+                </span>
+              </button>
+            )
+          })}
         </div>
-      ) : (
-        // key forces a full remount of the chart tree whenever the interval
-        // changes — switching 1m→5m swaps out every candle's shape, and
-        // remounting avoids ECharts trying to diff-merge incompatible data
-        // (which was triggering Cannot-read-getRawIndex crashes).
-        <div key={interval} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {/* Footprint + volume profile + delta row, all inside one box so
-              the delta under each candle stick reads as part of the same
-              chart, not a separate widget. */}
-          <div
-            style={{
-              border: '1px solid #2a2a2a',
-              borderRadius: 4,
-              overflow: 'hidden',
-            }}
-          >
-            <div style={{ display: 'flex', gap: 0 }}>
-              <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid #2a2a2a' }}>
+
+        {/* Charts — key forces full remount on interval change to avoid ECharts diff crashes */}
+        {candles.length === 0 && conn === 'connecting' && !inReplay ? (
+          <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
+            Loading…
+          </div>
+        ) : (
+          <div key={interval}>
+            {/* Footprint + volume profile side by side */}
+            <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
+              {/* Vol Profile column */}
+              <div style={{ flexShrink: 0, width: PROFILE_WIDTH, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column' }}>
+                <div style={{ padding: '8px 10px', fontSize: 10, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500, background: 'var(--section-bg)' }}>Vol Profile</div>
                 <VolumeProfileChart
                   candles={displayCandles}
-                  bucketSize={bucketSize}
+                  bucketSize={displayBucketSize}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
                   width={PROFILE_WIDTH}
                   height={FOOTPRINT_HEIGHT}
                 />
               </div>
-              <div style={{ flexGrow: 1, minWidth: 0 }}>
+              {/* Footprint column */}
+              <div style={{ flexGrow: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <div style={{ padding: '8px 20px', fontSize: 10, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500, background: 'var(--section-bg)' }}>Order Flow Footprint — Buy / Sell pressure per price level</div>
                 <FootprintChart
                   candles={displayCandles}
                   mode={mode}
-                  bucketSize={bucketSize}
+                  bucketSize={displayBucketSize}
                   height={FOOTPRINT_HEIGHT}
                   priceMin={priceRange.priceMin}
                   priceMax={priceRange.priceMax}
@@ -316,41 +510,24 @@ export default function StrategySymbolPage() {
                 />
               </div>
             </div>
-            {/* Delta + total volume per candle, aligned to the footprint
-                x-axis via shared groupId. Offset left by the profile width
-                so labels sit directly under each candle column. */}
-            <div
-              style={{
-                marginLeft: PROFILE_WIDTH,
-                borderTop: '1px solid #2a2a2a',
-                background: '#0f0f0f',
-              }}
-            >
+            {/* Delta totals aligned under footprint columns */}
+            <div style={{ marginLeft: PROFILE_WIDTH, borderTop: '1px solid var(--border)', background: 'var(--bg)' }}>
+              <div style={{ padding: '8px 20px', fontSize: 10, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500, background: 'var(--section-bg)' }}>Delta per Candle — Signed buy/sell difference each bar</div>
               <DeltaRow candles={displayCandles} groupId={groupId} />
             </div>
+            {/* Cumulative delta */}
+            <div style={{ marginLeft: PROFILE_WIDTH, borderTop: '1px solid var(--border)' }}>
+              <div style={{ padding: '8px 20px', fontSize: 10, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500, background: 'var(--section-bg)' }}>Cumulative Delta — Net buy vs sell volume over time</div>
+              <CumulativeDeltaChart candles={displayCandles} groupId={groupId} />
+            </div>
+            {/* Delta divergence */}
+            <div style={{ marginLeft: PROFILE_WIDTH, borderTop: '1px solid var(--border)' }}>
+              <div style={{ padding: '8px 20px', fontSize: 10, color: 'var(--text-muted)', borderBottom: '1px solid var(--border)', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500, background: 'var(--section-bg)' }}>Price × Delta Divergence — Price trend vs delta direction mismatch</div>
+              <DeltaDivergenceChart candles={displayCandles} groupId={groupId} />
+            </div>
           </div>
-          <div
-            style={{
-              marginLeft: PROFILE_WIDTH,
-              border: '1px solid #2a2a2a',
-              borderRadius: 4,
-              overflow: 'hidden',
-            }}
-          >
-            <CumulativeDeltaChart candles={displayCandles} groupId={groupId} />
-          </div>
-          <div
-            style={{
-              marginLeft: PROFILE_WIDTH,
-              border: '1px solid #2a2a2a',
-              borderRadius: 4,
-              overflow: 'hidden',
-            }}
-          >
-            <DeltaDivergenceChart candles={displayCandles} groupId={groupId} />
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   )
 }

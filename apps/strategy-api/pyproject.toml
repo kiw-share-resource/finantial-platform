@@ -12,6 +12,8 @@ dependencies = [
     "sortedcontainers>=2.4.0",
     "uvicorn[standard]>=0.32",
     "websockets>=12",
+    "pyarrow>=18.0.0",
+    "aioboto3>=13.3.0",
 ]
 
 [dependency-groups]
@@ -23,6 +25,7 @@ dev = [
     "ruff>=0.7.0",
     "mypy>=1.13.0",
     "respx>=0.21",
+    "types-aioboto3>=13.3.0",
 ]
 
 [build-system]
@@ -74,9 +77,10 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config -m 'not integration'"
 markers = [
     "slow: marks tests as slow",
+    "integration: marks tests requiring external services (skipped by default)",
 ]
 
 [tool.coverage.run]

@@ -193,6 +193,131 @@ const INDICATORS: Indicator[] = [
   },
 ]
 
+// -----------------------------------------------------------------------------
+// Cell sizing — price-bucket width methods for footprint / VP aggregation
+// -----------------------------------------------------------------------------
+
+interface SizingMethod {
+  id: string
+  name: string
+  oneLiner: string
+  formula: string
+  pros: string
+  cons: string
+  whenToUse: string
+}
+
+const SIZING_METHODS: SizingMethod[] = [
+  {
+    id: 'sizing-tick-multiple',
+    name: '1. Tick-size multiple',
+    oneLiner: 'Exchange-native, simplest. Use a multiple of the symbol\u2019s minimum price increment.',
+    formula: 'cell_size = tick_size \u00D7 N\n\n# Binance futures: GET /fapi/v1/exchangeInfo\n# \u2192 symbols[].filters[type=PRICE_FILTER].tickSize\n\n# BTCUSDT tick 0.10 \u2192 cells 0.10, 1.0, 5.0, 10.0\n# ETHUSDT tick 0.01 \u2192 cells 0.01, 0.10, 1.0',
+    pros: 'Aligns with the actual price grid \u2014 no "half-cells" at weird boundaries.',
+    cons: 'Doesn\u2019t adapt to volatility regime. A single N value doesn\u2019t cover calm vs. wild days.',
+    whenToUse:
+      'Default for deepest-zoom footprints. This is what Bookmap and most pro footprint tools do.',
+  },
+  {
+    id: 'sizing-atr',
+    name: '2. ATR-based (volatility-adaptive)',
+    oneLiner:
+      'Scales with the asset\u2019s true range. Recommended for multi-asset dashboards.',
+    formula:
+      'cell_size = ATR(14, timeframe) \u00D7 k\n\n# k typically 0.01 \u2013 0.05\n# Always snap to tick size afterwards:\nraw_cell  = atr * k\ncell_size = round(raw_cell / tick_size) * tick_size',
+    pros:
+      'Asset-agnostic. BTC at $60k/$800 ATR \u2192 $8\u2013$40 cells; ETH at $3k/$60 ATR \u2192 $0.60\u2013$3 cells \u2014 same visual density across symbols.',
+    cons:
+      'Cell size drifts over time, so historical footprints aren\u2019t directly comparable bar-to-bar.',
+    whenToUse:
+      'Multi-asset, multi-regime systems. Footprint timeframe should match the ATR window (1m chart \u2192 1m ATR).',
+  },
+  {
+    id: 'sizing-pct',
+    name: '3. Percentage of price',
+    oneLiner: 'Brain-dead simple cross-asset. A flat basis-point width of current price.',
+    formula:
+      'cell_size = price \u00D7 p\n\n# p = 0.0005 (5 bps)  \u2192  0.002 (20 bps)\n# BTC  $60k  \u00D7 0.001 \u2192 $60\n# ETH  $3k   \u00D7 0.001 \u2192 $3\n# HYPE $30   \u00D7 0.001 \u2192 $0.03',
+    pros:
+      'Universal, deterministic. Cells are comparable in *percentage* terms across every symbol.',
+    cons:
+      'Ignores volatility regime \u2014 same width in a dead market as a volatile one; footprints go sparse when calm and clipped when wild.',
+    whenToUse: 'Multi-asset comparison where consistency of units beats optimal resolution.',
+  },
+  {
+    id: 'sizing-fixed-count',
+    name: '4. Fixed cells per visible range',
+    oneLiner: 'Pick a target cell count and divide the current range.',
+    formula:
+      'cell_size = (max_price \u2212 min_price) / target_cells\n\n# target_cells typically 50 \u2013 200\n# snap to tick size after',
+    pros:
+      'Guarantees good visual density no matter the asset or timeframe \u2014 always fills the chart.',
+    cons:
+      'Cell boundaries shift as the visible range shifts. A trade at $60,105 may land in cell A now, cell B after a scroll \u2014 bad for reconciliable analytics.',
+    whenToUse:
+      'Volume profile overlays where a nice-looking histogram beats stable bucket math. This is what strategy-api does today via BUCKET_TARGET_ROWS.',
+  },
+  {
+    id: 'sizing-stdev',
+    name: '5. Standard deviation of returns',
+    oneLiner: 'Quant-flavored. Width scales with \u03C3 of log-returns over a lookback.',
+    formula:
+      'cell_size = price \u00D7 \u03C3(returns, N) \u00D7 k\n\n# \u03C3 = stdev of log-returns over N bars\n# Responds to volatility clustering (like GARCH)',
+    pros: 'Theoretically cleaner for statistical backtests and model features.',
+    cons: 'Overkill for visualization. Dominated by volatility clustering, not range.',
+    whenToUse: 'Model input features, not cell sizing for a chart. Save this for your feature store.',
+  },
+]
+
+interface SizingParamRow {
+  chart: string
+  k: string
+  minBps: string
+}
+
+const SIZING_PARAMS: SizingParamRow[] = [
+  { chart: '1m footprint', k: '0.02', minBps: '2' },
+  { chart: '5m footprint', k: '0.03', minBps: '3' },
+  { chart: 'Session VP', k: '0.05', minBps: '5' },
+  { chart: 'Multi-day heatmap', k: '0.10', minBps: '10' },
+]
+
+interface SizingExampleRow {
+  symbol: string
+  price: string
+  tick: string
+  atr: string
+  raw: string
+  snapped: string
+}
+
+const SIZING_EXAMPLES: SizingExampleRow[] = [
+  { symbol: 'BTCUSDT', price: '$60,000', tick: '0.10', atr: '$50', raw: '$1.00', snapped: '$1.00' },
+  { symbol: 'ETHUSDT', price: '$3,000', tick: '0.01', atr: '$3', raw: '$0.06', snapped: '$0.06' },
+  { symbol: 'HYPEUSDT', price: '$30', tick: '0.001', atr: '$0.08', raw: '$0.0016', snapped: '$0.002' },
+]
+
+const HYBRID_CODE = `def calculate_cell_size(
+    price: float,
+    tick_size: float,
+    atr: float,
+    k: float = 0.02,
+    min_bps: float = 5,
+) -> float:
+    """
+    Hybrid ATR-based cell size with a percentage floor,
+    snapped to the exchange tick grid.
+
+    k        : fraction of ATR per cell (0.01\u20130.05 typical)
+    min_bps  : basis-point floor (prevents degenerate cells in low-vol)
+    """
+    atr_cell  = atr * k
+    pct_floor = price * (min_bps / 10_000)
+    raw       = max(atr_cell, pct_floor)
+    snapped   = round(raw / tick_size) * tick_size
+    return max(snapped, tick_size)  # never smaller than one tick
+`
+
 interface Strategy {
   id: string
   title: string
@@ -434,7 +559,232 @@ export default function OrderFlowGuidePage() {
             ))}
           </Section>
 
-          <Section id="principles" eyebrow="Part 3" title="General principles">
+          <Section id="cell-sizing" eyebrow="Part 3" title="Cell price range (bucket math)">
+            <p style={{ ...TYPE.bodyMuted, marginBottom: 8 }}>
+              You have tick data. You need to aggregate it into price buckets (cells) so you can
+              draw footprints, heatmaps, and volume profile. The question: <strong>how wide should
+              each bucket be?</strong>
+            </p>
+            <p style={{ ...TYPE.bodyMuted, marginBottom: 8 }}>
+              Too small \u2192 sparse cells, noisy heatmap, most cells hold 1\u20132 trades. Too large \u2192
+              everything clumps into 2\u20133 cells and you lose resolution. The trap: a <em>fixed</em>
+              {' '}price bucket doesn\u2019t work across assets. $1 is nothing on BTC (0.0017%) and
+              catastrophic on a $0.50 altcoin (200%). You need a <em>relative</em> sizing method.
+            </p>
+            <p style={{ ...TYPE.bodyMuted, marginBottom: 20 }}>
+              Five standard methods, ranked roughly by how often you&apos;ll actually reach for them:
+            </p>
+            {SIZING_METHODS.map((m) => (
+              <SizingCard key={m.id} m={m} />
+            ))}
+
+            {/* Recommended hybrid */}
+            <article
+              id="sizing-hybrid"
+              className="ofx-card"
+              style={{
+                background: 'var(--card)',
+                border: '1px solid var(--border)',
+                borderLeft: '2px solid var(--positive)',
+                borderRadius: 6,
+                padding: '20px 22px',
+                marginBottom: 14,
+                scrollMarginTop: 16,
+              }}
+            >
+              <header style={{ marginBottom: 8 }}>
+                <div style={{ marginBottom: 6 }}><Pill tone="positive">Recommended</Pill></div>
+                <h3 style={TYPE.h3}>Hybrid: ATR \u00D7 k, floored by bps, snapped to tick</h3>
+                <p style={{ ...TYPE.bodyMuted, marginTop: 4, fontStyle: 'italic' }}>
+                  Volatility-adaptive (ATR) with a percentage floor so calm markets don&apos;t
+                  collapse to single-tick cells. Snap to tick size so boundaries stay grid-aligned.
+                </p>
+              </header>
+              <pre
+                style={{
+                  ...TYPE.mono,
+                  marginTop: 12,
+                  padding: '14px 16px',
+                  background: 'var(--section-bg)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 4,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >
+                {HYBRID_CODE}
+              </pre>
+
+              {/* Parameter table */}
+              <div style={{ marginTop: 18 }}>
+                <div style={{ ...TYPE.eyebrow, marginBottom: 8 }}>Parameters per chart type</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 90px 90px',
+                    border: '1px solid var(--border)',
+                    borderRadius: 4,
+                    overflow: 'hidden',
+                    fontSize: 12.5,
+                  }}
+                >
+                  {['Chart type', 'k', 'min_bps'].map((h) => (
+                    <div
+                      key={h}
+                      style={{
+                        padding: '8px 12px',
+                        background: 'var(--section-bg)',
+                        borderBottom: '1px solid var(--border)',
+                        fontWeight: 500,
+                        color: 'var(--text)',
+                      }}
+                    >
+                      {h}
+                    </div>
+                  ))}
+                  {SIZING_PARAMS.map((row, i) => (
+                    <div key={row.chart} style={{ display: 'contents' }}>
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          color: 'var(--text)',
+                          borderBottom: i === SIZING_PARAMS.length - 1 ? 'none' : '1px solid var(--border)',
+                        }}
+                      >
+                        {row.chart}
+                      </div>
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          color: 'var(--text-muted)',
+                          borderBottom: i === SIZING_PARAMS.length - 1 ? 'none' : '1px solid var(--border)',
+                        }}
+                      >
+                        {row.k}
+                      </div>
+                      <div
+                        style={{
+                          padding: '8px 12px',
+                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          color: 'var(--text-muted)',
+                          borderBottom: i === SIZING_PARAMS.length - 1 ? 'none' : '1px solid var(--border)',
+                        }}
+                      >
+                        {row.minBps}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Live examples */}
+              <div style={{ marginTop: 18 }}>
+                <div style={{ ...TYPE.eyebrow, marginBottom: 8 }}>Live values (k=0.02, 1m ATR)</div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr 90px 90px 1fr 1fr',
+                    border: '1px solid var(--border)',
+                    borderRadius: 4,
+                    overflow: 'hidden',
+                    fontSize: 12,
+                  }}
+                >
+                  {['Symbol', 'Price', 'Tick', 'ATR', 'Raw', 'Snapped'].map((h) => (
+                    <div
+                      key={h}
+                      style={{
+                        padding: '8px 12px',
+                        background: 'var(--section-bg)',
+                        borderBottom: '1px solid var(--border)',
+                        fontWeight: 500,
+                        color: 'var(--text)',
+                      }}
+                    >
+                      {h}
+                    </div>
+                  ))}
+                  {SIZING_EXAMPLES.map((row, i) => (
+                    <div key={row.symbol} style={{ display: 'contents' }}>
+                      {[row.symbol, row.price, row.tick, row.atr, row.raw, row.snapped].map((v, j) => (
+                        <div
+                          key={j}
+                          style={{
+                            padding: '8px 12px',
+                            fontFamily:
+                              j === 0
+                                ? 'inherit'
+                                : 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            color: j === 0 ? 'var(--text)' : 'var(--text-muted)',
+                            borderBottom:
+                              i === SIZING_EXAMPLES.length - 1 ? 'none' : '1px solid var(--border)',
+                          }}
+                        >
+                          {v}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                <p style={{ ...TYPE.small, marginTop: 8 }}>
+                  All three produce roughly the same visual density (\u224850\u2013100 cells per ATR),
+                  which is exactly the goal for multi-asset consistency.
+                </p>
+              </div>
+            </article>
+
+            {/* Implementation note */}
+            <article
+              style={{
+                background: 'color-mix(in srgb, var(--warning) 7%, var(--bg))',
+                border: '1px solid var(--border)',
+                borderLeft: '2px solid var(--warning)',
+                borderRadius: 4,
+                padding: '14px 16px',
+                marginBottom: 14,
+              }}
+            >
+              <div style={{ marginBottom: 6 }}><Pill tone="warning">Pipeline note</Pill></div>
+              <p style={{ ...TYPE.bodyMuted, marginTop: 4 }}>
+                Don&apos;t recalculate cell size per tick. Do it <strong>once per bar</strong> (every
+                1m for a 1m chart) and broadcast it as part of the bar event. The frontend snaps
+                incoming trades to the current cell size. Otherwise cells drift <em>inside</em> a
+                bar and you get alignment artifacts at the edges.
+              </p>
+            </article>
+
+            {/* Multi-asset normalization */}
+            <article
+              style={{
+                background: 'var(--card)',
+                border: '1px solid var(--border)',
+                borderRadius: 6,
+                padding: '20px 22px',
+                marginBottom: 14,
+              }}
+            >
+              <header style={{ marginBottom: 8 }}>
+                <h3 style={TYPE.h3}>Multi-asset caveat: normalize what you compare</h3>
+                <p style={{ ...TYPE.bodyMuted, marginTop: 4, fontStyle: 'italic' }}>
+                  If you show several symbols side-by-side and want their footprints to look
+                  visually comparable, cell-sizing alone isn&apos;t enough.
+                </p>
+              </header>
+              <Field label="Option A" tone="muted">
+                <strong>Normalize by cell count.</strong> Force every symbol to exactly 100 cells,
+                sized to its own volatility. Shapes match, but cells across symbols represent
+                different absolute dollar amounts.
+              </Field>
+              <Field label="Option B" tone="muted">
+                <strong>Normalize by colour intensity.</strong> Keep absolute cell sizes; colour-scale
+                volumes against each symbol\u2019s own recent max (not a global max). This is what most
+                multi-asset heatmaps actually do.
+              </Field>
+            </article>
+          </Section>
+
+          <Section id="principles" eyebrow="Part 4" title="General principles">
             <ul style={{ ...TYPE.body, paddingLeft: 20, lineHeight: 1.85, marginTop: 8 }}>
               <li>
                 <strong>Confluence is critical.</strong> Never trade one signal — combine order flow
@@ -510,6 +860,13 @@ function Toc() {
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
         <TocGroup title="Indicators" items={INDICATORS.map((i) => ({ id: i.id, label: i.name }))} />
         <TocGroup title="Strategies" items={STRATEGIES.map((s) => ({ id: s.id, label: s.title }))} />
+        <TocGroup
+          title="Cell sizing"
+          items={[
+            ...SIZING_METHODS.map((m) => ({ id: m.id, label: m.name })),
+            { id: 'sizing-hybrid', label: 'Recommended hybrid' },
+          ]}
+        />
         <TocGroup title="Principles" items={[{ id: 'principles', label: 'General principles' }]} />
       </nav>
     </aside>
@@ -618,6 +975,47 @@ function IndicatorCard({ ind }: { ind: Indicator }) {
         <Field label="Loss" tone="negative">
           {ind.loss}
         </Field>
+      </div>
+    </article>
+  )
+}
+
+function SizingCard({ m }: { m: SizingMethod }) {
+  return (
+    <article
+      id={m.id}
+      className="ofx-card"
+      style={{
+        background: 'var(--card)',
+        border: '1px solid var(--border)',
+        borderRadius: 6,
+        padding: '20px 22px',
+        marginBottom: 14,
+        scrollMarginTop: 16,
+      }}
+    >
+      <header style={{ marginBottom: 8 }}>
+        <h3 style={TYPE.h3}>{m.name}</h3>
+        <p style={{ ...TYPE.bodyMuted, marginTop: 4, fontStyle: 'italic' }}>{m.oneLiner}</p>
+      </header>
+      <pre
+        style={{
+          ...TYPE.mono,
+          marginTop: 12,
+          padding: '12px 14px',
+          background: 'var(--section-bg)',
+          border: '1px solid var(--border)',
+          borderRadius: 4,
+          whiteSpace: 'pre-wrap',
+          wordBreak: 'break-word',
+        }}
+      >
+        {m.formula}
+      </pre>
+      <div style={{ marginTop: 14, borderTop: '1px solid var(--border)', paddingTop: 6 }}>
+        <Field label="Pros" tone="positive">{m.pros}</Field>
+        <Field label="Cons" tone="negative">{m.cons}</Field>
+        <Field label="Use when" tone="muted">{m.whenToUse}</Field>
       </div>
     </article>
   )

@@ -90,12 +90,11 @@ export function PortfolioArea({ data, defaultPeriod = '1Y' }: Props) {
   }
 
   const pillBase = 'px-3 py-1 text-xs rounded-full cursor-pointer transition-colors'
-  const active = resolvedTheme === 'dark'
-    ? 'bg-[#3D3531] text-[#E8E2DA]'
-    : 'bg-[#3D3531] text-[#FAF8F5]'
-  const inactive = resolvedTheme === 'dark'
-    ? 'text-[#6B625A] hover:text-[#A09890]'
-    : 'text-[#A09890] hover:text-[#6B625A]'
+  // Muji pill: neutral section-bg for active (not heavy dark), subtle border,
+  // matches .pill-inactive pattern in globals.css. Active uses text-color outline.
+  void resolvedTheme
+  const activeStyle = { background: 'var(--section-bg)', color: 'var(--text)', border: '1px solid var(--border)' }
+  const inactiveStyle = { background: 'transparent', color: 'var(--text-muted)', border: '1px solid transparent' }
 
   return (
     <div>
@@ -103,7 +102,8 @@ export function PortfolioArea({ data, defaultPeriod = '1Y' }: Props) {
         {PERIODS.map(p => (
           <button
             key={p}
-            className={`${pillBase} ${period === p ? active : inactive}`}
+            className={pillBase}
+            style={period === p ? activeStyle : inactiveStyle}
             onClick={() => setPeriod(p)}
           >
             {p}
