@@ -97,3 +97,66 @@ def test_feature_aggregator_is_symbol_agnostic() -> None:
     agg = FeatureAggregator()
     agg.on_trade(_trade(1, "1", is_buyer_maker=False))
     assert agg.snapshot().cvd == Decimal("1")
+
+
+from strategy_api.domain.features import FeatureParams
+
+
+def _bar_with_levels(ts_s: int, close_px: str, levels: list[FPLevel]) -> FPCandle:
+    from datetime import UTC, datetime
+    t = datetime.fromtimestamp(ts_s, tz=UTC)
+    return FPCandle(
+        open_time=t, close_time=t, open=Decimal(close_px), high=Decimal(close_px),
+        low=Decimal(close_px), close=Decimal(close_px),
+        total_volume=Decimal("10"), delta=Decimal("0"),
+        levels=levels, is_closed=True,
+    )
+
+
+def test_aggregator_defaults_match_no_arg_construction() -> None:
+    a = FeatureAggregator()
+    b = FeatureAggregator(FeatureParams())
+    bar = _bar_with_levels(60, "65000", [
+        FPLevel(price=Decimal("65000"), buy_vol=Decimal("3"), sell_vol=Decimal("1")),
+    ])
+    a.on_close(bar)
+    b.on_close(bar)
+    assert a.snapshot().cvd == b.snapshot().cvd
+    assert a.snapshot().stacked_imb_len_bar == b.snapshot().stacked_imb_len_bar
+
+
+def test_stacked_min_ratio_param_changes_output() -> None:
+    levels = [
+        FPLevel(price=Decimal("100"), buy_vol=Decimal("4"), sell_vol=Decimal("1")),
+        FPLevel(price=Decimal("101"), buy_vol=Decimal("4"), sell_vol=Decimal("1")),
+        FPLevel(price=Decimal("102"), buy_vol=Decimal("4"), sell_vol=Decimal("1")),
+    ]
+    bar = _bar_with_levels(60, "101", levels)
+
+    a = FeatureAggregator(FeatureParams(stacked_min_ratio=Decimal("3")))
+    a.on_close(bar)
+    assert a.snapshot().stacked_imb_len_bar == 3
+
+    b = FeatureAggregator(FeatureParams(stacked_min_ratio=Decimal("5")))
+    b.on_close(bar)
+    assert b.snapshot().stacked_imb_len_bar == 0
+
+
+def test_value_area_coverage_param_changes_output() -> None:
+    # Volumes 1, 8, 1 at prices 100, 101, 102. Total 10.
+    # coverage=0.7 → 7 → take 101 alone (8 ≥ 7) → VA=[101, 101].
+    # coverage=1.0 → 10 → take all three → VA=[100, 102].
+    levels = [
+        FPLevel(price=Decimal("100"), buy_vol=Decimal("1"), sell_vol=Decimal("0")),
+        FPLevel(price=Decimal("101"), buy_vol=Decimal("8"), sell_vol=Decimal("0")),
+        FPLevel(price=Decimal("102"), buy_vol=Decimal("1"), sell_vol=Decimal("0")),
+    ]
+    bar = _bar_with_levels(60, "101", levels)
+
+    a = FeatureAggregator(FeatureParams(value_area_coverage=Decimal("0.7")))
+    a.on_close(bar)
+    assert a.snapshot().value_area_bar == (Decimal("101"), Decimal("101"))
+
+    b = FeatureAggregator(FeatureParams(value_area_coverage=Decimal("1.0")))
+    b.on_close(bar)
+    assert b.snapshot().value_area_bar == (Decimal("100"), Decimal("102"))

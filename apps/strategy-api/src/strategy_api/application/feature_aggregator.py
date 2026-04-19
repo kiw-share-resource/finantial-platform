@@ -26,6 +26,7 @@ from strategy_api.domain.candles import FPCandle, FPLevel
 from strategy_api.domain.events import TradeEvent
 from strategy_api.domain.features import (
     HISTORY_LENGTH,
+    FeatureParams,
     FeatureSnapshot,
     cvd_slope,
     delta_bar,
@@ -40,9 +41,8 @@ from strategy_api.domain.features import (
 class FeatureAggregator:
     """Per-symbol feature state."""
 
-    def __init__(self, slope_n: int = 20, divergence_lookback: int = 8) -> None:
-        self._slope_n = slope_n
-        self._divergence_lookback = divergence_lookback
+    def __init__(self, params: FeatureParams | None = None) -> None:
+        self._params = params or FeatureParams()
         self._last_delta_trade: Decimal = Decimal("0")
         self._running_cvd: Decimal = Decimal("0")
         self._intra_bar_cvd: Decimal = Decimal("0")
@@ -63,7 +63,7 @@ class FeatureAggregator:
     def on_close(self, candle: FPCandle) -> None:
         self._last_closed_levels = list(candle.levels)
         dbar = delta_bar(candle.levels)
-        simb = stacked_imbalance_len(candle.levels)
+        simb = stacked_imbalance_len(candle.levels, min_ratio=self._params.stacked_min_ratio)
         # Closed bar is authoritative — reconcile the running CVD from bar
         # truth and clear the intra-bar buffer so the next bar starts fresh.
         self._running_cvd += dbar
@@ -72,21 +72,21 @@ class FeatureAggregator:
         self._stacked_history.append(Decimal(simb))
         self._cvd_history.append(self._running_cvd)
         self._close_history.append(candle.close)
-        slope = cvd_slope(list(self._cvd_history), n=self._slope_n)
+        slope = cvd_slope(list(self._cvd_history), n=self._params.slope_n)
         self._slope_history.append(slope)
 
     # ---- read-only snapshot ----
 
     def snapshot(self) -> FeatureSnapshot:
         poc_now = poc(self._last_closed_levels)
-        va = value_area(self._last_closed_levels)
+        va = value_area(self._last_closed_levels, coverage=self._params.value_area_coverage)
         simb = int(self._stacked_history[-1]) if self._stacked_history else 0
         dbar = self._delta_bar_history[-1] if self._delta_bar_history else Decimal("0")
         slope = self._slope_history[-1] if self._slope_history else Decimal("0")
         div = price_cvd_divergence(
             list(self._close_history),
             list(self._cvd_history),
-            lookback=self._divergence_lookback,
+            lookback=self._params.divergence_lookback,
         )
         history = {
             "delta_bar": list(self._delta_bar_history),
