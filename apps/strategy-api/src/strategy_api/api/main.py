@@ -185,6 +185,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.warning("unknown STORAGE_BACKEND=%r; recording disabled", backend_kind)
     app.state.recorder = recorder
 
+    retention_task: asyncio.Task[None] | None = None
+    if recorder is not None:
+        from strategy_api.recording.retention import RetentionJob
+        retention_job = RetentionJob(
+            symbols_and_buckets={sym: buckets[sym] for sym in symbols},
+            backend=recorder.backend,
+            retain_trade_days=int(os.environ.get("RETENTION_TRADE_DAYS", "7")),
+        )
+        app.state.retention_job = retention_job
+        retention_task = asyncio.create_task(retention_job.run_forever(), name="retention")
+    else:
+        app.state.retention_job = None
+
     entries = await asyncio.gather(
         *(_init_symbol(os.environ, sym, backfill_hours, buckets[sym], recorder) for sym in symbols)
     )
@@ -206,6 +219,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     await entry.task
             if entry.rest is not None:
                 await entry.rest.aclose()
+        if retention_task is not None:
+            retention_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await retention_task
         if recorder is not None:
             await recorder.close_all()
 
