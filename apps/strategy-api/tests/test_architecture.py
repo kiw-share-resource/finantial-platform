@@ -74,13 +74,18 @@ class TestImportBoundaries:
                         f"{py} imports {name} — ports must only depend on domain"
                     )
 
-    def test_application_imports_only_domain_and_ports(self) -> None:
+    def test_application_imports_only_domain_ports_and_application(self) -> None:
+        # Application services may compose other application services (e.g. a
+        # BacktestRunner reusing FeatureAggregator). The forbidden directions
+        # remain: no imports from api, recording, or adapters.
         for py in _collect_py_files("application"):
             imports = _top_level_imports(py)
             for name in imports:
                 if name.startswith("strategy_api"):
-                    assert name.startswith(("strategy_api.domain", "strategy_api.ports")), (
-                        f"{py} imports {name} — application must only depend on domain + ports"
+                    assert name.startswith(
+                        ("strategy_api.domain", "strategy_api.ports", "strategy_api.application"),
+                    ), (
+                        f"{py} imports {name} — application may only depend on domain, ports, or application"
                     )
 
 
