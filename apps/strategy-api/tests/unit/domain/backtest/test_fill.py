@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from strategy_api.domain.backtest.fill import FEE_BPS, Fill, next_bar_open_fill
+from strategy_api.domain.backtest.fill import FEE_BPS, next_bar_open_fill
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.strategies import Position, Signal
 
@@ -20,7 +20,7 @@ def _bar(ts_s: int, open_px: str) -> FPCandle:
 
 
 def test_fee_bps_is_5() -> None:
-    assert FEE_BPS == Decimal("0.0005")
+    assert Decimal("0.0005") == FEE_BPS
 
 
 def test_flat_to_long_opens_position_at_next_bar_open() -> None:

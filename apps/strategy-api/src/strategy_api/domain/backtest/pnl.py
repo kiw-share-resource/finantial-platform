@@ -31,7 +31,7 @@ class PnlState:
     _open_entry_fees: Decimal = Decimal("0")
 
     @staticmethod
-    def initial(starting_capital: Decimal) -> "PnlState":
+    def initial(starting_capital: Decimal) -> PnlState:
         return PnlState(
             starting_capital=starting_capital,
             position=Position.flat(),

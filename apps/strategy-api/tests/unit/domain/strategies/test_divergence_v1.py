@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.features import FeatureSnapshot
-from strategy_api.domain.strategies import Position, Signal
+from strategy_api.domain.strategies import Position
 from strategy_api.domain.strategies.divergence_v1 import DivergenceV1
 
 
@@ -28,8 +28,7 @@ def _bar(ts_s: int, close_px: str = "65000") -> FPCandle:
 
 
 def _features(divergence: str = "none") -> FeatureSnapshot:
-    from strategy_api.domain.features import FeatureSnapshot as FS
-    return FS(
+    return FeatureSnapshot(
         delta_trade=Decimal("0"),
         cvd=Decimal("0"),
         delta_bar=Decimal("0"),

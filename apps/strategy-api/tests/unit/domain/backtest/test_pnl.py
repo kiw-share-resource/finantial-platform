@@ -12,7 +12,6 @@ from strategy_api.domain.backtest.pnl import (
     apply_fill,
     mark_to_market,
 )
-from strategy_api.domain.strategies import Position
 
 
 def _t(ts_s: int) -> datetime:

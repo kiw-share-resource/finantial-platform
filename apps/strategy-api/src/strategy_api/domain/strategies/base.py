@@ -36,7 +36,7 @@ class Position:
     entry_time: datetime | None
 
     @staticmethod
-    def flat() -> "Position":
+    def flat() -> Position:
         return Position(side="flat", size=Decimal("0"), entry_price=Decimal("0"), entry_time=None)
 
 
