@@ -12,7 +12,8 @@ import { SymbolPicker } from '@/components/strategy/SymbolPicker'
 import { ReplayForm } from '@/components/strategy/ReplayForm'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
-import type { FPCandle, WSMessage } from '@/components/strategy/types'
+import { FeatureInspectorDrawer } from '@/components/strategy/FeatureInspectorDrawer'
+import type { FPCandle, FeatureSnapshot, WSMessage } from '@/components/strategy/types'
 
 type Interval = '1m' | '5m' | '15m' | '30m'
 
@@ -113,6 +114,7 @@ export default function StrategySymbolPage() {
   const [zoom, setZoom] = useState<{ start: number; end: number } | null>(null)
   const [replayRange, setReplayRange] = useState<{ start: string; end: string } | null>(null)
   const [replayCandles, setReplayCandles] = useState<FPCandle[] | null>(null)
+  const [features, setFeatures] = useState<FeatureSnapshot | null>(null)
   const inReplay = replayRange !== null
   const wsRef = useRef<WebSocket | null>(null)
   const zoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -168,6 +170,7 @@ export default function StrategySymbolPage() {
       let msg: WSMessage
       try { msg = JSON.parse(ev.data) } catch { return }
       setCandles((prev) => applyMessage(prev, msg))
+      if (msg.features) setFeatures(msg.features)
     }
     ws.onerror = () => { if (!cancelled) setError('websocket error') }
     ws.onclose = () => { if (!cancelled) setConn('closed') }
@@ -528,6 +531,7 @@ export default function StrategySymbolPage() {
           </div>
         )}
       </div>
+      <FeatureInspectorDrawer snapshot={features} replay={inReplay} />
     </section>
   )
 }
