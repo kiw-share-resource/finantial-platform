@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from collections import deque
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -24,11 +25,15 @@ from fastapi import WebSocket
 from strategy_api.adapters.binance_trade_adapter import (
     parse_rest_agg_trade as _parse_rest_agg_trade,
 )
+from strategy_api.api.routes.schemas import FeatureSnapshotOut
 from strategy_api.application.candle_aggregator import aggregate
+from strategy_api.application.feature_aggregator import FeatureAggregator
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.events import TradeEvent
 
 logger = logging.getLogger(__name__)
+
+_FEATURES_ENABLED = os.environ.get("FEATURES_ENABLED", "true").lower() != "false"
 
 
 class _TradeSource(Protocol):
@@ -51,7 +56,7 @@ class CandleManager:
         interval_s: float = 60.0,
         forming_push_interval_s: float = 5.0,
         bucket_size: Decimal = Decimal("10"),
-        recorder: "TradeRecorder | None" = None,
+        recorder: TradeRecorder | None = None,
     ) -> None:
         self._generator = generator
         self._interval_s = interval_s
@@ -64,6 +69,7 @@ class CandleManager:
         self._ws_clients: set[WebSocket] = set()
         self._lock = asyncio.Lock()
         self._recorder = recorder
+        self._features = FeatureAggregator()
 
     async def run(self) -> None:
         # Align to the current epoch-minute boundary so live candles share
@@ -100,6 +106,7 @@ class CandleManager:
                     await self._recorder.record(self._generator.symbol, trade)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("recorder failed, continuing: %r", exc)
+            self._features.on_trade(trade)
             async with self._lock:
                 self._current_trades.append(trade)
                 self._last_price = trade.price
@@ -113,7 +120,13 @@ class CandleManager:
         candle = aggregate(trades, start, interval_end, bucket_size=self._bucket_size, last_known_price=last_price)
         async with self._lock:
             self._closed.append(candle)
-        await self._broadcast({"type": "closed", "candle": _candle_to_dict(candle)})
+        self._features.on_close(candle)
+        msg: dict[str, Any] = {"type": "closed", "candle": _candle_to_dict(candle)}
+        if _FEATURES_ENABLED:
+            msg["features"] = FeatureSnapshotOut.from_domain(
+                self._features.snapshot(),
+            ).model_dump(mode="json")
+        await self._broadcast(msg)
 
     async def _push_forming_loop(self) -> None:
         while True:
@@ -125,7 +138,12 @@ class CandleManager:
             now = datetime.now(UTC)
             forming = aggregate(trades, start, now, bucket_size=self._bucket_size, last_known_price=last_price)
             forming = replace(forming, is_closed=False)
-            await self._broadcast({"type": "forming", "candle": _candle_to_dict(forming)})
+            msg: dict[str, Any] = {"type": "forming", "candle": _candle_to_dict(forming)}
+            if _FEATURES_ENABLED:
+                msg["features"] = FeatureSnapshotOut.from_domain(
+                    self._features.snapshot(),
+                ).model_dump(mode="json")
+            await self._broadcast(msg)
 
     async def backfill(
         self,
@@ -186,7 +204,12 @@ class CandleManager:
         async with self._lock:
             self._ws_clients.add(ws)
             snapshot = [_candle_to_dict(c) for c in list(self._closed)[-200:]]
-        await ws.send_json({"type": "snapshot", "candles": snapshot})
+        msg: dict[str, Any] = {"type": "snapshot", "candles": snapshot}
+        if _FEATURES_ENABLED:
+            msg["features"] = FeatureSnapshotOut.from_domain(
+                self._features.snapshot(),
+            ).model_dump(mode="json")
+        await ws.send_json(msg)
 
     async def disconnect(self, ws: WebSocket) -> None:
         async with self._lock:
