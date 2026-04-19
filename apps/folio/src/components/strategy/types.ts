@@ -22,6 +22,28 @@ export interface FPCandle {
 }
 
 export type WSMessage =
-  | { type: "snapshot"; candles: FPCandle[] }
-  | { type: "forming"; candle: FPCandle }
-  | { type: "closed"; candle: FPCandle };
+  | { type: "snapshot"; candles: FPCandle[]; features?: FeatureSnapshot }
+  | { type: "forming"; candle: FPCandle; features?: FeatureSnapshot }
+  | { type: "closed"; candle: FPCandle; features?: FeatureSnapshot };
+
+// ---------------------------------------------------------------------------
+// Spec #2 — Order-flow features
+// ---------------------------------------------------------------------------
+
+export type DivergenceState = "bullish" | "bearish" | "none";
+
+export interface FeatureCurrent {
+  delta_trade: string;
+  cvd: string;
+  delta_bar: string;
+  poc_bar: string | null;
+  value_area_bar: [string, string] | null;
+  stacked_imb_len_bar: number;
+  cvd_slope_n: string;
+  divergence: DivergenceState;
+}
+
+export interface FeatureSnapshot {
+  current: FeatureCurrent;
+  history: Record<string, string[]>; // up to 30 values per feature
+}
