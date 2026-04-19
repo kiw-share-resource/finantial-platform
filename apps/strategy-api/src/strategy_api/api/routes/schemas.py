@@ -121,3 +121,39 @@ class FeatureSnapshotOut(BaseModel):
             current=FeatureCurrentOut.from_domain(snap),
             history={k: list(v) for k, v in snap.history.items()},
         )
+
+
+class BacktestExecuteRequest(BaseModel):
+    symbol: str
+    start: datetime
+    end: datetime
+    strategy: str = "divergence_v1"
+    starting_capital: Decimal
+
+
+class BacktestTradeOut(BaseModel):
+    entry_time: datetime
+    exit_time: datetime
+    side: str
+    entry_price: Decimal
+    exit_price: Decimal
+    size: Decimal
+    pnl: Decimal
+    fees: Decimal
+
+
+class BacktestEquityPointOut(BaseModel):
+    bar_time: datetime
+    equity: Decimal
+    position: str
+
+
+class BacktestExecuteResponse(BaseModel):
+    final_equity: Decimal
+    sharpe: float
+    max_drawdown_pct: float
+    win_rate: float
+    profit_factor: float
+    trade_count: int
+    trades: list[BacktestTradeOut]
+    equity: list[BacktestEquityPointOut]
