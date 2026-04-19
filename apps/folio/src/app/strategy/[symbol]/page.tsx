@@ -240,7 +240,7 @@ export default function StrategySymbolPage() {
             />
           )}
           <div style={{ display: 'flex', gap: 6 }}>
-            {(['bidAsk', 'volume'] as FootprintMode[]).map((m) => (
+            {(['bidAsk', 'volume', 'count'] as FootprintMode[]).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
@@ -254,7 +254,7 @@ export default function StrategySymbolPage() {
                   color: mode === m ? '#fff' : 'var(--text-muted, #888)',
                 }}
               >
-                {m === 'bidAsk' ? 'Bid×Ask' : 'Volume'}
+                {m === 'bidAsk' ? 'Bid×Ask' : m === 'count' ? 'Count' : 'Volume'}
               </button>
             ))}
           </div>

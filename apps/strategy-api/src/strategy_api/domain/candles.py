@@ -16,6 +16,8 @@ class FPLevel:
     price: Decimal  # bucket floor price
     buy_vol: Decimal
     sell_vol: Decimal
+    buy_count: int = 0  # number of buy-aggressor trades in this bucket
+    sell_count: int = 0  # number of sell-aggressor trades in this bucket
 
 
 @dataclass(frozen=True)

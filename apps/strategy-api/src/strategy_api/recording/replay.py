@@ -83,9 +83,13 @@ async def load_daily_candles(
                 total_volume=Decimal(row["total_volume"]),
                 delta=Decimal(row["delta"]),
                 levels=[
-                    FPLevel(price=Decimal(lv["price"]),
-                            buy_vol=Decimal(lv["buy_vol"]),
-                            sell_vol=Decimal(lv["sell_vol"]))
+                    FPLevel(
+                        price=Decimal(lv["price"]),
+                        buy_vol=Decimal(lv["buy_vol"]),
+                        sell_vol=Decimal(lv["sell_vol"]),
+                        buy_count=int(lv.get("buy_count", 0)),
+                        sell_count=int(lv.get("sell_count", 0)),
+                    )
                     for lv in row["levels"]
                 ],
                 is_closed=True,

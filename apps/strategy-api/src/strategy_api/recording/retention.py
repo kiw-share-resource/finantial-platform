@@ -38,6 +38,8 @@ _CANDLE_SCHEMA = pa.schema([
         ("price", pa.string()),
         ("buy_vol", pa.string()),
         ("sell_vol", pa.string()),
+        ("buy_count", pa.int32()),
+        ("sell_count", pa.int32()),
     ]))),
 ])
 
@@ -183,7 +185,13 @@ def _serialize_candles(candles: list[FPCandle], bucket: Decimal) -> bytes:
             "delta": str(c.delta),
             "bucket_size": str(bucket),
             "levels": [
-                {"price": str(lv.price), "buy_vol": str(lv.buy_vol), "sell_vol": str(lv.sell_vol)}
+                {
+                    "price": str(lv.price),
+                    "buy_vol": str(lv.buy_vol),
+                    "sell_vol": str(lv.sell_vol),
+                    "buy_count": lv.buy_count,
+                    "sell_count": lv.sell_count,
+                }
                 for lv in c.levels
             ],
         })

@@ -5,7 +5,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import { findHVNIndex } from './hvn'
 import type { FPCandle } from './types'
 
-export type FootprintMode = 'volume' | 'bidAsk'
+export type FootprintMode = 'volume' | 'bidAsk' | 'count'
 
 export interface FootprintChartProps {
   candles: FPCandle[]
@@ -181,16 +181,21 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
   for (let i = 0; i < candle.levels.length; i++) {
     const level = candle.levels[i]
     const price = parseFloat(level.price)
-    // In article terminology: ask = buy_vol (aggressor lifted ask), bid = sell_vol
+    // ask = buy_vol / buy_count (aggressor lifted ask), bid = sell_vol / sell_count
     const ask = parseFloat(level.buy_vol)
     const bid = parseFloat(level.sell_vol)
+    const askCount = level.buy_count ?? 0
+    const bidCount = level.sell_count ?? 0
 
     const [cx, y1] = api.coord([idx, price])
     const [, y2] = api.coord([idx, price + ctx.bucketSize])
     const top = Math.min(y1, y2)
     const h = Math.max(Math.abs(y2 - y1), 1)
 
-    const { fill, opacity } = imbalanceColor(ask, bid)
+    const { fill, opacity } = imbalanceColor(
+      ctx.mode === 'count' ? askCount : ask,
+      ctx.mode === 'count' ? bidCount : bid,
+    )
     const isHVN = i === hvnIdx
 
     children.push({
@@ -212,6 +217,7 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
       // and "$19" respectively — without forcing everything to be BTC.
       const askUsd = ask * price
       const bidUsd = bid * price
+      const pad = Math.max(3, cellWidth * 0.08)
       if (ctx.mode === 'volume') {
         children.push({
           type: 'text',
@@ -226,9 +232,36 @@ function renderFootprintCell(params: any, api: any, ctx: CellCtx): unknown {
           },
           z: 3,
         })
+      } else if (ctx.mode === 'count') {
+        // Bid count left, Ask count right — same layout as bidAsk but shows trade count
+        children.push({
+          type: 'text',
+          style: {
+            x: cx - halfW + pad,
+            y: textY,
+            text: formatNum(bidCount),
+            textAlign: 'left',
+            textVerticalAlign: 'middle',
+            fill: '#fff',
+            font: `${fontSize}px monospace`,
+          },
+          z: 3,
+        })
+        children.push({
+          type: 'text',
+          style: {
+            x: cx + halfW - pad,
+            y: textY,
+            text: formatNum(askCount),
+            textAlign: 'right',
+            textVerticalAlign: 'middle',
+            fill: '#fff',
+            font: `${fontSize}px monospace`,
+          },
+          z: 3,
+        })
       } else {
         // Bid on left, Ask on right — matches NinjaTrader-style footprint
-        const pad = Math.max(3, cellWidth * 0.08)
         children.push({
           type: 'text',
           style: {

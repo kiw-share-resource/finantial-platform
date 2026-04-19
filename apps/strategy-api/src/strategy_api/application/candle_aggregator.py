@@ -45,12 +45,16 @@ def aggregate(
 
     buy_by_bucket: dict[Decimal, Decimal] = defaultdict(lambda: Decimal("0"))
     sell_by_bucket: dict[Decimal, Decimal] = defaultdict(lambda: Decimal("0"))
+    buy_count_by_bucket: dict[Decimal, int] = defaultdict(int)
+    sell_count_by_bucket: dict[Decimal, int] = defaultdict(int)
     for trade in trades:
         bucket = (trade.price // bucket_size) * bucket_size
         if trade.is_buyer_maker:
             sell_by_bucket[bucket] += trade.quantity
+            sell_count_by_bucket[bucket] += 1
         else:
             buy_by_bucket[bucket] += trade.quantity
+            buy_count_by_bucket[bucket] += 1
 
     bucket_keys = sorted(set(buy_by_bucket) | set(sell_by_bucket))
     levels = [
@@ -58,6 +62,8 @@ def aggregate(
             price=price,
             buy_vol=buy_by_bucket[price],
             sell_vol=sell_by_bucket[price],
+            buy_count=buy_count_by_bucket[price],
+            sell_count=sell_count_by_bucket[price],
         )
         for price in bucket_keys
     ]
@@ -116,16 +122,25 @@ def upsample(candles_1m: list[FPCandle], target_minutes: int) -> list[FPCandle]:
     out: list[FPCandle] = []
     for i in range(0, len(candles_1m), target_minutes):
         chunk = candles_1m[i : i + target_minutes]
-        levels: dict[Decimal, dict[str, Decimal]] = {}
+        levels: dict[Decimal, dict[str, Decimal | int]] = {}
         for c in chunk:
             for lv in c.levels:
                 slot = levels.setdefault(
-                    lv.price, {"buy_vol": Decimal("0"), "sell_vol": Decimal("0")},
+                    lv.price,
+                    {"buy_vol": Decimal("0"), "sell_vol": Decimal("0"), "buy_count": 0, "sell_count": 0},
                 )
-                slot["buy_vol"] += lv.buy_vol
-                slot["sell_vol"] += lv.sell_vol
+                slot["buy_vol"] += lv.buy_vol  # type: ignore[operator]
+                slot["sell_vol"] += lv.sell_vol  # type: ignore[operator]
+                slot["buy_count"] = int(slot["buy_count"]) + lv.buy_count
+                slot["sell_count"] = int(slot["sell_count"]) + lv.sell_count
         merged = [
-            FPLevel(price=p, buy_vol=v["buy_vol"], sell_vol=v["sell_vol"])
+            FPLevel(
+                price=p,
+                buy_vol=v["buy_vol"],  # type: ignore[arg-type]
+                sell_vol=v["sell_vol"],  # type: ignore[arg-type]
+                buy_count=int(v["buy_count"]),
+                sell_count=int(v["sell_count"]),
+            )
             for p, v in sorted(levels.items())
         ]
         out.append(

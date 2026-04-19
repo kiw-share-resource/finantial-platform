@@ -220,7 +220,13 @@ def _candle_to_dict(candle: FPCandle) -> dict[str, Any]:
         "delta": str(candle.delta),
         "is_closed": candle.is_closed,
         "levels": [
-            {"price": str(lv.price), "buy_vol": str(lv.buy_vol), "sell_vol": str(lv.sell_vol)}
+            {
+                "price": str(lv.price),
+                "buy_vol": str(lv.buy_vol),
+                "sell_vol": str(lv.sell_vol),
+                "buy_count": lv.buy_count,
+                "sell_count": lv.sell_count,
+            }
             for lv in candle.levels
         ],
     }

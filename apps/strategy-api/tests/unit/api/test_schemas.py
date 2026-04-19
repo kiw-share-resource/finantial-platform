@@ -20,7 +20,7 @@ class TestFPLevelOut:
         lvl = FPLevel(price=Decimal("65000"), buy_vol=Decimal("1.5"), sell_vol=Decimal("0.7"))
         out = FPLevelOut.from_domain(lvl)
         data = json.loads(out.model_dump_json())
-        assert data == {"price": "65000", "buy_vol": "1.5", "sell_vol": "0.7"}
+        assert data == {"price": "65000", "buy_vol": "1.5", "sell_vol": "0.7", "buy_count": 0, "sell_count": 0}
 
 
 class TestFPCandleOut:
@@ -49,4 +49,4 @@ class TestFPCandleOut:
         assert data["total_volume"] == "1"
         assert data["delta"] == "1"
         assert data["is_closed"] is True
-        assert data["levels"] == [{"price": "65000", "buy_vol": "1", "sell_vol": "0"}]
+        assert data["levels"] == [{"price": "65000", "buy_vol": "1", "sell_vol": "0", "buy_count": 0, "sell_count": 0}]

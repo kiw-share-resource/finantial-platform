@@ -30,10 +30,18 @@ class FPLevelOut(BaseModel):
     price: DecimalStr
     buy_vol: DecimalStr
     sell_vol: DecimalStr
+    buy_count: int
+    sell_count: int
 
     @classmethod
     def from_domain(cls, lvl: FPLevel) -> FPLevelOut:
-        return cls(price=lvl.price, buy_vol=lvl.buy_vol, sell_vol=lvl.sell_vol)
+        return cls(
+            price=lvl.price,
+            buy_vol=lvl.buy_vol,
+            sell_vol=lvl.sell_vol,
+            buy_count=lvl.buy_count,
+            sell_count=lvl.sell_count,
+        )
 
 
 class FPCandleOut(BaseModel):
