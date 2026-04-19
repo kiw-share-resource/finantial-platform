@@ -1,7 +1,11 @@
 import { getToken } from "next-auth/jwt"
 import { NextRequest, NextResponse } from "next/server"
 
-const PUBLIC_PATHS = ["/login", "/api/auth"]
+// /api/strategy/* is proxied to the strategy-api backend. The backend itself
+// is the authorization boundary (Phase 4b-4 will add JWT validation there);
+// including the path here keeps Next.js middleware from blocking the WS
+// handshake with a 307 → /login redirect before the rewrite fires.
+const PUBLIC_PATHS = ["/login", "/api/auth", "/api/strategy"]
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
