@@ -166,10 +166,14 @@ export default function StrategySymbolPage() {
   }, [displayCandles, zoom, bucketSize])
 
   const headerStatus = useMemo(() => {
+    if (inReplay && replayRange) {
+      const fmt = (s: string) => s.slice(0, 16).replace('T', ' ')
+      return `Replaying ${fmt(replayRange.start)} → ${fmt(replayRange.end)}`
+    }
     if (conn === 'connecting') return 'connecting…'
     if (conn === 'open') return 'live'
     return 'disconnected'
-  }, [conn])
+  }, [conn, inReplay, replayRange])
 
   if (symbolNotSupported) {
     return (
