@@ -64,6 +64,7 @@ class RetentionJob:
         self._run_hour = run_at_hour_utc
         self._run_minute = run_at_minute_utc
         self.last_report: RetentionReport | None = None
+        self._next_run_utc: datetime | None = None
 
     async def run_once(self, now_utc: datetime | None = None) -> RetentionReport:
         now = now_utc or datetime.now(UTC)
@@ -98,13 +99,19 @@ class RetentionJob:
                 )
                 if next_run <= now:
                     next_run = next_run + timedelta(days=1)
+                self._next_run_utc = next_run  # expose for status endpoint
                 await asyncio.sleep((next_run - now).total_seconds())
+                self._next_run_utc = None
                 await self.run_once()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001
                 logger.warning("retention loop error: %r", exc)
                 await asyncio.sleep(3600)
+
+    @property
+    def next_run_utc(self) -> datetime | None:
+        return self._next_run_utc
 
     async def _aggregate_and_write(
         self, symbol: str, day: date, bucket: Decimal,

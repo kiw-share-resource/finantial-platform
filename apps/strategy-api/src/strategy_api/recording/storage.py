@@ -9,6 +9,7 @@ never depends on MinIO directly.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
@@ -98,6 +99,8 @@ class MinioBackend:
             self._session_factory = lambda: aioboto3.Session()
         else:
             self._session_factory = session_factory
+        self._buckets_ensured = False
+        self._ensure_lock = asyncio.Lock()
 
     def _split(self, path: str) -> tuple[str, str]:
         if path.startswith(self._bucket_trades + "/"):
@@ -115,18 +118,36 @@ class MinioBackend:
             aws_secret_access_key=self._secret_key,
         )
 
+    async def _ensure_buckets(self) -> None:
+        if self._buckets_ensured:
+            return
+        async with self._ensure_lock:
+            if self._buckets_ensured:
+                return
+            async with self._client_ctx() as client:
+                for bucket in (self._bucket_trades, self._bucket_candles):
+                    try:
+                        await client.head_bucket(Bucket=bucket)
+                    except Exception:  # noqa: BLE001
+                        with contextlib.suppress(Exception):
+                            await client.create_bucket(Bucket=bucket)
+            self._buckets_ensured = True
+
     async def put(self, path: str, data: bytes) -> None:
+        await self._ensure_buckets()
         bucket, key = self._split(path)
         async with self._client_ctx() as client:
             await client.put_object(Bucket=bucket, Key=key, Body=data)
 
     async def get(self, path: str) -> bytes:
+        await self._ensure_buckets()
         bucket, key = self._split(path)
         async with self._client_ctx() as client:
             resp = await client.get_object(Bucket=bucket, Key=key)
             return await resp["Body"].read()  # type: ignore[no-any-return]
 
     async def list(self, prefix: str) -> list[str]:
+        await self._ensure_buckets()
         bucket, key_prefix = self._split(prefix)
         out: list[str] = []
         async with self._client_ctx() as client:
@@ -137,6 +158,7 @@ class MinioBackend:
         return sorted(out)
 
     async def delete(self, path: str) -> None:
+        await self._ensure_buckets()
         bucket, key = self._split(path)
         async with self._client_ctx() as client:
             await client.delete_object(Bucket=bucket, Key=key)

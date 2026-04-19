@@ -30,6 +30,14 @@ async def get_replay(
         raise HTTPException(400, detail=f"interval {interval!r} not supported")
     if end <= start:
         raise HTTPException(400, detail="end must be after start")
+    now_utc = datetime.now(UTC)
+    boundary = now_utc - timedelta(days=7)
+    if start < boundary < end:
+        raise HTTPException(
+            400,
+            detail="range crosses the 7-day boundary; split into two requests "
+                   "(use trades for recent data, daily candles for older data)",
+        )
     registry = request.app.state.symbol_registry
     entry = registry.get(symbol)
     if entry is None:
@@ -39,7 +47,6 @@ async def get_replay(
         raise HTTPException(503, detail="recording is disabled")
     backend = recorder.backend
     sym = symbol.upper()
-    now_utc = datetime.now(UTC)
     bucket = entry.manager._bucket_size
     if end > now_utc - timedelta(days=7):
         trades = await load_trades(backend, sym, start, end)

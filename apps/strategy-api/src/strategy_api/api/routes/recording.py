@@ -32,14 +32,19 @@ async def recording_status(request: Request) -> dict[str, Any]:
         "last_run_utc": None,
         "last_run_symbols": 0,
         "last_error": None,
+        "next_run_utc": None,
     }
-    if retention is not None and retention.last_report is not None:
-        r = retention.last_report
-        retention_body = {
-            "last_run_utc": r.run_at_utc.isoformat(),
-            "last_run_symbols": len(r.symbols_processed),
-            "last_error": r.warnings[0] if r.warnings else None,
-        }
+    if retention is not None:
+        retention_body["next_run_utc"] = (
+            retention.next_run_utc.isoformat() if retention.next_run_utc else None
+        )
+        if retention.last_report is not None:
+            r = retention.last_report
+            retention_body.update({
+                "last_run_utc": r.run_at_utc.isoformat(),
+                "last_run_symbols": len(r.symbols_processed),
+                "last_error": r.warnings[0] if r.warnings else None,
+            })
 
     return {
         "symbols": symbols_status,
