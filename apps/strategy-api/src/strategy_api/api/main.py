@@ -125,6 +125,7 @@ async def _resolve_bucket_sizes(
 
 async def _init_symbol(
     env: Mapping[str, str], symbol: str, backfill_hours: int, bucket_size: Decimal,
+    recorder: "TradeRecorder | None",
 ) -> SymbolEntry:
     """Build adapter + manager for one symbol, run backfill, start run() task.
 
@@ -133,6 +134,7 @@ async def _init_symbol(
     adapter, rest = build_adapter(env, symbol=symbol)
     manager = CandleManager(
         adapter, interval_s=60.0, forming_push_interval_s=5.0, bucket_size=bucket_size,
+        recorder=recorder,
     )
     if rest is not None and backfill_hours > 0:
         try:
@@ -162,15 +164,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     for sym in symbols:
         logger.info("bucket_size for %s: %s", sym, buckets[sym])
 
-    entries = await asyncio.gather(
-        *(_init_symbol(os.environ, sym, backfill_hours, buckets[sym]) for sym in symbols)
-    )
-    registry = SymbolRegistry()
-    for sym, entry in zip(symbols, entries, strict=True):
-        registry.add(sym, entry=entry)
-
-    app.state.symbol_registry = registry
-
     recorder: TradeRecorder | None = None
     if os.environ.get("RECORDING_ENABLED", "false").lower() == "true":
         backend_kind = os.environ.get("STORAGE_BACKEND", "local_fs").lower()
@@ -192,6 +185,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.warning("unknown STORAGE_BACKEND=%r; recording disabled", backend_kind)
     app.state.recorder = recorder
 
+    entries = await asyncio.gather(
+        *(_init_symbol(os.environ, sym, backfill_hours, buckets[sym], recorder) for sym in symbols)
+    )
+    registry = SymbolRegistry()
+    for sym, entry in zip(symbols, entries, strict=True):
+        registry.add(sym, entry=entry)
+
+    app.state.symbol_registry = registry
+
     try:
         yield
     finally:
@@ -204,6 +206,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     await entry.task
             if entry.rest is not None:
                 await entry.rest.aclose()
+        if recorder is not None:
+            await recorder.close_all()
 
 
 app = FastAPI(title="strategy-api", lifespan=lifespan)

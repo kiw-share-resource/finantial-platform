@@ -14,7 +14,10 @@ from collections import deque
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from strategy_api.recording.recorder import TradeRecorder
 
 from fastapi import WebSocket
 
@@ -48,6 +51,7 @@ class CandleManager:
         interval_s: float = 60.0,
         forming_push_interval_s: float = 5.0,
         bucket_size: Decimal = Decimal("10"),
+        recorder: "TradeRecorder | None" = None,
     ) -> None:
         self._generator = generator
         self._interval_s = interval_s
@@ -59,6 +63,7 @@ class CandleManager:
         self._last_price: Decimal = generator.start_price
         self._ws_clients: set[WebSocket] = set()
         self._lock = asyncio.Lock()
+        self._recorder = recorder
 
     async def run(self) -> None:
         self._interval_start = datetime.now(UTC)
@@ -87,6 +92,11 @@ class CandleManager:
 
     async def _consume_trades(self) -> None:
         async for trade in self._generator.trade_stream(self._generator.symbol):
+            if self._recorder is not None:
+                try:
+                    await self._recorder.record(self._generator.symbol, trade)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("recorder failed, continuing: %r", exc)
             async with self._lock:
                 self._current_trades.append(trade)
                 self._last_price = trade.price
