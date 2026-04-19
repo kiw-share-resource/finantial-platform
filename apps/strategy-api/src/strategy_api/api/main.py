@@ -36,6 +36,7 @@ from strategy_api.api.bucket_sizes import (
 from strategy_api.api.deps import CandleManager
 from strategy_api.api.routes.candles import router as candles_router
 from strategy_api.api.routes.health import router as health_router
+from strategy_api.api.routes.recording import router as recording_router
 from strategy_api.api.routes.replay import router as replay_router
 from strategy_api.api.routes.symbols import router as symbols_router
 from strategy_api.api.symbol_registry import (
@@ -240,3 +241,4 @@ app.include_router(health_router)
 app.include_router(candles_router)
 app.include_router(symbols_router)
 app.include_router(replay_router)
+app.include_router(recording_router)
