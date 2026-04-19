@@ -85,20 +85,37 @@ export function FeatureInspectorDrawer({
         style={{
           position: "fixed",
           right: open ? 360 : 0,
-          top: 120,
-          width: 28,
-          height: 48,
+          top: 140,
+          width: 36,
+          height: 132,
           borderRadius: "6px 0 0 6px",
-          border: "1px solid var(--border)",
+          border: "1px solid var(--positive)",
           borderRight: "none",
-          background: "var(--card)",
-          color: "var(--text-muted)",
-          fontSize: 14,
+          background: "var(--positive)",
+          color: "var(--card)",
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: "0.12em",
+          textTransform: "uppercase",
           cursor: "pointer",
           zIndex: 10,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
         }}
       >
-        {open ? "›" : "‹"}
+        <span
+          style={{
+            writingMode: "vertical-rl",
+            transform: "rotate(180deg)",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          {open ? "›  Close" : "‹  Features"}
+        </span>
       </button>
       {open && (
         <aside
