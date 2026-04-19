@@ -196,6 +196,8 @@ model BacktestTrade {
   size       Decimal
   pnl        Decimal
   fees       Decimal
+  entrySnapshot Json?
+  exitSnapshot  Json?
 
   run        BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
