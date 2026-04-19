@@ -72,18 +72,19 @@ export function WidgetGrid({ configs, onConfigChange, children }: WidgetGridProp
             alignItems: 'center',
             gap: 12,
             padding: '10px 16px',
-            borderRadius: 8,
+            borderRadius: 6,
             fontSize: 14,
-            background: '#2A2520',
-            color: '#FAF8F5',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.35)',
+            background: 'var(--card)',
+            color: 'var(--text)',
+            border: '1px solid var(--border)',
+            boxShadow: '0 4px 20px color-mix(in srgb, var(--text) 15%, transparent)',
           }}
         >
           <span>Widget hidden</span>
           <button
             onClick={handleUndo}
             className="font-medium underline underline-offset-2"
-            style={{ color: '#C4A55A' }}
+            style={{ color: 'var(--warning)' }}
           >
             Undo
           </button>
