@@ -57,7 +57,9 @@ async def test_flush_uses_hourly_path(tmp_path: Path) -> None:
     ts_ms = int(dt.timestamp() * 1000)
     await sink.record(_mk_trade(1, ts_ms))
     keys = await be.list("folio-trades/BTCUSDT/")
-    assert keys == ["folio-trades/BTCUSDT/2026/04/19/14.parquet"]
+    assert len(keys) == 1
+    assert keys[0].startswith("folio-trades/BTCUSDT/2026/04/19/14_")
+    assert keys[0].endswith(".parquet")
 
 
 @pytest.mark.asyncio
@@ -88,7 +90,9 @@ async def test_hour_rollover_triggers_flush(tmp_path: Path) -> None:
     await sink.record(_mk_trade(2, t_h15))
     keys = await be.list("folio-trades/BTCUSDT/")
     # 14:59 should have flushed when 15:00 arrived; 15:00 still buffered.
-    assert keys == ["folio-trades/BTCUSDT/2026/04/19/14.parquet"]
+    assert len(keys) == 1
+    assert keys[0].startswith("folio-trades/BTCUSDT/2026/04/19/14_")
+    assert keys[0].endswith(".parquet")
 
 
 @pytest.mark.asyncio
