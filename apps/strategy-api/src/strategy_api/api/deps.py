@@ -66,7 +66,10 @@ class CandleManager:
         self._recorder = recorder
 
     async def run(self) -> None:
-        self._interval_start = datetime.now(UTC)
+        # Align to the current epoch-minute boundary so live candles share
+        # the same :00-second boundaries as replay (aggregate_minute_by_minute).
+        now = datetime.now(UTC)
+        self._interval_start = now.replace(second=0, microsecond=0)
         forming_task = asyncio.create_task(self._push_forming_loop())
         interval_task = asyncio.create_task(self._interval_close_loop())
         try:

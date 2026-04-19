@@ -86,7 +86,13 @@ class ParquetSink:
 
     def _hour_key(self, ts_ms: int) -> str:
         dt = datetime.fromtimestamp(ts_ms / 1000, tz=UTC)
-        return f"{self._bucket}/{self._symbol}/{dt:%Y/%m/%d/%H}.parquet"
+        return f"{self._bucket}/{self._symbol}/{dt:%Y/%m/%d/%H}"
+
+    def _chunk_key(self) -> str:
+        # Unique key per flush — appends wall-clock seconds so process
+        # restarts never overwrite existing chunks for the same hour.
+        assert self._current_hour_key is not None
+        return f"{self._current_hour_key}_{int(time.time())}.parquet"
 
     async def record(self, trade: TradeEvent) -> None:
         ts_ms = trade.timestamp_ns // 1_000_000
@@ -119,8 +125,7 @@ class ParquetSink:
             return
         try:
             data = _serialize(self._buffer)
-            assert self._current_hour_key is not None
-            await self._backend.put(self._current_hour_key, data)
+            await self._backend.put(self._chunk_key(), data)
         except Exception as exc:  # noqa: BLE001
             self._last_error = repr(exc)
             logger.warning("flush failed for %s: %r", self._symbol, exc)

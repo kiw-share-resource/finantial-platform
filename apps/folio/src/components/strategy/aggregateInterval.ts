@@ -16,7 +16,7 @@ import type { FPCandle, FPLevel } from './types'
 export function aggregateByInterval(
   candles: FPCandle[],
   intervalMinutes: number,
-  _bucketSize = 10,
+  bucketSize = 10,
 ): FPCandle[] {
   if (intervalMinutes <= 1 || candles.length === 0) return candles
 
@@ -65,9 +65,26 @@ export function aggregateByInterval(
       }
     }
 
-    const levels: FPLevel[] = Array.from(levelMap.entries())
-      .map(([price, { ask, bid, askCount, bidCount }]) => ({
-        price,
+    // Re-bucket fine 1m levels into coarse levels of width bucketSize×intervalMinutes.
+    // Use round→floor on the original bucket index so coarse floors stay on the
+    // same grid as the 1m data (multiples of bucketSize).
+    const coarseMap = new Map<number, { ask: number; bid: number; askCount: number; bidCount: number }>()
+    for (const [price, entry] of levelMap) {
+      const p = parseFloat(price)
+      const bucketIdx = Math.round(p / bucketSize)
+      const coarseIdx = Math.floor(bucketIdx / intervalMinutes) * intervalMinutes
+      const coarsePrice = coarseIdx * bucketSize
+      const slot = coarseMap.get(coarsePrice) ?? { ask: 0, bid: 0, askCount: 0, bidCount: 0 }
+      slot.ask += entry.ask
+      slot.bid += entry.bid
+      slot.askCount += entry.askCount
+      slot.bidCount += entry.bidCount
+      coarseMap.set(coarsePrice, slot)
+    }
+
+    const levels: FPLevel[] = Array.from(coarseMap.entries())
+      .map(([coarsePrice, { ask, bid, askCount, bidCount }]) => ({
+        price: coarsePrice.toString(),
         buy_vol: ask.toString(),
         sell_vol: bid.toString(),
         buy_count: askCount,
