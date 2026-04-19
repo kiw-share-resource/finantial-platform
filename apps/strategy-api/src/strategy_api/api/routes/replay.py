@@ -21,10 +21,10 @@ _VALID_INTERVALS = {"1m": 1, "5m": 5, "15m": 15, "30m": 30}
 @router.get("/api/replay", response_model=list[FPCandleOut])
 async def get_replay(
     request: Request,
-    symbol: str = Query(...),
-    start: datetime = Query(..., description="ISO 8601 UTC"),
-    end: datetime = Query(..., description="ISO 8601 UTC"),
-    interval: str = Query("1m"),
+    symbol: str = Query(...),  # noqa: B008
+    start: datetime = Query(..., description="ISO 8601 UTC"),  # noqa: B008
+    end: datetime = Query(..., description="ISO 8601 UTC"),  # noqa: B008
+    interval: str = Query("1m"),  # noqa: B008
 ) -> list[FPCandleOut]:
     if interval not in _VALID_INTERVALS:
         raise HTTPException(400, detail=f"interval {interval!r} not supported")

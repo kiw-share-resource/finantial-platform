@@ -6,6 +6,7 @@ filter to the window. Route layer decides which helper to call.
 
 from __future__ import annotations
 
+import contextlib
 import io
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -26,10 +27,8 @@ async def load_trades(
     cursor = start.replace(minute=0, second=0, microsecond=0)
     while cursor < end:
         prefix = f"folio-trades/{sym}/{cursor:%Y/%m/%d}/"
-        try:
+        with contextlib.suppress(Exception):  # noqa: BLE001
             keys.extend(await backend.list(prefix))
-        except Exception:  # noqa: BLE001
-            pass
         cursor += timedelta(hours=1)
     keys = sorted(set(keys))
     trades: list[TradeEvent] = []

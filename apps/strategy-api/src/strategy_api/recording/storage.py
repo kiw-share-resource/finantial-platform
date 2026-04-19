@@ -9,8 +9,9 @@ never depends on MinIO directly.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 
 class StorageBackend(Protocol):
@@ -67,11 +68,8 @@ class LocalFsBackend:
         await asyncio.to_thread(_rm)
 
 
-from collections.abc import Callable
-from typing import Any
-
 try:
-    import aioboto3  # type: ignore[import-untyped]
+    import aioboto3
 except ImportError:  # pragma: no cover - aioboto3 installed in prod
     aioboto3 = None  # type: ignore[assignment]
 
@@ -109,7 +107,7 @@ class MinioBackend:
         raise ValueError(f"unknown bucket prefix in {path!r}")
 
     def _client_ctx(self) -> Any:
-        session = self._session_factory()
+        session = self._session_factory()  # type: ignore[no-untyped-call]
         return session.client(
             "s3",
             endpoint_url=self._endpoint,
@@ -126,7 +124,7 @@ class MinioBackend:
         bucket, key = self._split(path)
         async with self._client_ctx() as client:
             resp = await client.get_object(Bucket=bucket, Key=key)
-            return await resp["Body"].read()
+            return await resp["Body"].read()  # type: ignore[no-any-return]
 
     async def list(self, prefix: str) -> list[str]:
         bucket, key_prefix = self._split(prefix)
