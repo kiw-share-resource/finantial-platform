@@ -128,6 +128,23 @@ const INDICATORS: Indicator[] = [
       'Profile is backward-looking. Yesterday\u2019s clusters may not hold today if the regime changed. Buying POC during a strong trend reversal = catching a falling knife.',
   },
   {
+    id: 'value-area',
+    name: 'Value Area (VAH / VAL)',
+    oneLiner: 'The narrowest price range containing 70% of a bar\u2019s volume.',
+    chartElement:
+      'Two horizontal lines per bar marking VAL (low) and VAH (high); the band between them is where 70% of the volume actually traded.',
+    what:
+      'Starting from the PoC, widen outward — taking the heavier neighbor each step — until the cumulative volume reaches 70% of the bar\u2019s total. The low and high of that span are VAL and VAH.',
+    howToIdentify:
+      'Price inside [VAL, VAH] = accepted / fair value. Outside = provisional — the market hasn\u2019t confirmed price at these levels yet. Narrow VA on low volume is noise; wide VA on high volume is a real regime.',
+    example:
+      'Bar totals 1,000. PoC at 65,020 with 320. Expand: 65,010 (180), 65,030 (150), 65,000 (90)\u2026 cumulative 740 \u2265 700 \u2192 VAL=65,000, VAH=65,030. Price above 65,030 is provisional \u2014 fade or wait for VA to shift.',
+    profit:
+      'Fade price back to VA when it extends outside at a known S/R. Target VAL/VAH from the opposite extreme.',
+    loss:
+      'Low-volume bars have tiny, meaningless VAs. Filter by total_volume first, or require alignment across consecutive bars.',
+  },
+  {
     id: 'delta',
     name: 'Delta (per candle)',
     oneLiner: 'Net aggression for one candle: ask volume minus bid volume.',
