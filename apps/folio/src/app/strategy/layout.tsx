@@ -2,10 +2,7 @@ import type { ReactNode } from "react"
 import { Nav } from "@/components/ui/nav"
 
 const STRATEGY_LINKS = [
-  { href: "/strategy", label: "Home", exact: true },
-  { href: "/strategy/book", label: "Book" },
-  { href: "/strategy/replay", label: "Replay" },
-  { href: "/strategy/sessions", label: "Sessions" },
+  { href: "/strategy", label: "Strategies", exact: true },
 ]
 
 // Strategy area uses the full viewport width — trading charts and order-flow
