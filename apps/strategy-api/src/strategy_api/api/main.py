@@ -18,6 +18,7 @@ import os
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from decimal import Decimal
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,6 +42,8 @@ from strategy_api.api.symbol_registry import (
     SymbolRegistry,
     parse_symbols,
 )
+from strategy_api.recording.recorder import TradeRecorder
+from strategy_api.recording.storage import LocalFsBackend
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +170,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry.add(sym, entry=entry)
 
     app.state.symbol_registry = registry
+
+    recorder: TradeRecorder | None = None
+    if os.environ.get("RECORDING_ENABLED", "false").lower() == "true":
+        backend_kind = os.environ.get("STORAGE_BACKEND", "local_fs").lower()
+        if backend_kind == "local_fs":
+            root = Path(os.environ.get("STORAGE_LOCAL_ROOT", "./data/recordings"))
+            recorder = TradeRecorder(backend=LocalFsBackend(root=root))
+            logger.info("recording: local_fs backend at %s", root)
+        elif backend_kind == "minio":
+            from strategy_api.recording.storage import MinioBackend
+            recorder = TradeRecorder(backend=MinioBackend(
+                endpoint=os.environ.get("MINIO_ENDPOINT", "http://localhost:9000"),
+                access_key=os.environ["MINIO_ACCESS_KEY"],
+                secret_key=os.environ["MINIO_SECRET_KEY"],
+                bucket_trades=os.environ.get("MINIO_BUCKET_TRADES", "folio-trades"),
+                bucket_candles=os.environ.get("MINIO_BUCKET_CANDLES", "folio-candles"),
+            ))
+            logger.info("recording: minio backend at %s", os.environ.get("MINIO_ENDPOINT"))
+        else:
+            logger.warning("unknown STORAGE_BACKEND=%r; recording disabled", backend_kind)
+    app.state.recorder = recorder
 
     try:
         yield

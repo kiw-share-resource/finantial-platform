@@ -65,3 +65,80 @@ class LocalFsBackend:
             else:
                 raise FileNotFoundError(p)
         await asyncio.to_thread(_rm)
+
+
+from collections.abc import Callable
+from typing import Any
+
+try:
+    import aioboto3  # type: ignore[import-untyped]
+except ImportError:  # pragma: no cover - aioboto3 installed in prod
+    aioboto3 = None  # type: ignore[assignment]
+
+
+class MinioBackend:
+    """S3-compatible backend. Keys are prefixed with either bucket_trades
+    or bucket_candles; the backend routes by prefix."""
+
+    def __init__(
+        self,
+        endpoint: str,
+        access_key: str,
+        secret_key: str,
+        bucket_trades: str,
+        bucket_candles: str,
+        session_factory: Callable[[], Any] | None = None,
+    ) -> None:
+        self._endpoint = endpoint
+        self._access_key = access_key
+        self._secret_key = secret_key
+        self._bucket_trades = bucket_trades
+        self._bucket_candles = bucket_candles
+        if session_factory is None:
+            if aioboto3 is None:
+                raise RuntimeError("aioboto3 not installed")
+            self._session_factory = lambda: aioboto3.Session()
+        else:
+            self._session_factory = session_factory
+
+    def _split(self, path: str) -> tuple[str, str]:
+        if path.startswith(self._bucket_trades + "/"):
+            return self._bucket_trades, path[len(self._bucket_trades) + 1 :]
+        if path.startswith(self._bucket_candles + "/"):
+            return self._bucket_candles, path[len(self._bucket_candles) + 1 :]
+        raise ValueError(f"unknown bucket prefix in {path!r}")
+
+    def _client_ctx(self) -> Any:
+        session = self._session_factory()
+        return session.client(
+            "s3",
+            endpoint_url=self._endpoint,
+            aws_access_key_id=self._access_key,
+            aws_secret_access_key=self._secret_key,
+        )
+
+    async def put(self, path: str, data: bytes) -> None:
+        bucket, key = self._split(path)
+        async with self._client_ctx() as client:
+            await client.put_object(Bucket=bucket, Key=key, Body=data)
+
+    async def get(self, path: str) -> bytes:
+        bucket, key = self._split(path)
+        async with self._client_ctx() as client:
+            resp = await client.get_object(Bucket=bucket, Key=key)
+            return await resp["Body"].read()
+
+    async def list(self, prefix: str) -> list[str]:
+        bucket, key_prefix = self._split(prefix)
+        out: list[str] = []
+        async with self._client_ctx() as client:
+            paginator = client.get_paginator("list_objects_v2")
+            async for page in paginator.paginate(Bucket=bucket, Prefix=key_prefix):
+                for obj in page.get("Contents", []):
+                    out.append(f"{bucket}/{obj['Key']}")
+        return sorted(out)
+
+    async def delete(self, path: str) -> None:
+        bucket, key = self._split(path)
+        async with self._client_ctx() as client:
+            await client.delete_object(Bucket=bucket, Key=key)
