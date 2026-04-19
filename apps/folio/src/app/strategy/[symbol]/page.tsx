@@ -9,6 +9,7 @@ import { DeltaRow } from '@/components/strategy/DeltaRow'
 import { CumulativeDeltaChart } from '@/components/strategy/CumulativeDeltaChart'
 import { DeltaDivergenceChart } from '@/components/strategy/DeltaDivergenceChart'
 import { SymbolPicker } from '@/components/strategy/SymbolPicker'
+import { ReplayForm } from '@/components/strategy/ReplayForm'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
 import type { FPCandle, WSMessage } from '@/components/strategy/types'
@@ -67,6 +68,9 @@ export default function StrategySymbolPage() {
   const [conn, setConn] = useState<ConnState>('connecting')
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState<{ start: number; end: number } | null>(null)
+  const [replayRange, setReplayRange] = useState<{ start: string; end: string } | null>(null)
+  const [replayCandles, setReplayCandles] = useState<FPCandle[] | null>(null)
+  const inReplay = replayRange !== null
   const wsRef = useRef<WebSocket | null>(null)
   const zoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -79,6 +83,20 @@ export default function StrategySymbolPage() {
     }, 200)
   }, [])
 
+  const loadReplay = useCallback(async (startIso: string, endIso: string) => {
+    setReplayRange({ start: startIso, end: endIso })
+    const url = `/api/strategy/api/replay?symbol=${symbol}&start=${encodeURIComponent(startIso)}:00Z&end=${encodeURIComponent(endIso)}:00Z&interval=${interval}`
+    const r = await fetch(url)
+    if (!r.ok) { setReplayCandles([]); return }
+    const data = (await r.json()) as FPCandle[]
+    setReplayCandles(data)
+  }, [symbol, interval])
+
+  const goLive = useCallback(() => {
+    setReplayRange(null)
+    setReplayCandles(null)
+  }, [])
+
   useEffect(() => {
     return () => {
       if (zoomTimeoutRef.current) clearTimeout(zoomTimeoutRef.current)
@@ -86,6 +104,7 @@ export default function StrategySymbolPage() {
   }, [])
 
   useEffect(() => {
+    if (inReplay) return
     const base = process.env.NEXT_PUBLIC_STRATEGY_WS_URL ??
       `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/strategy`
     // Backend only emits 1m candles — larger intervals (5m/15m/30m) are
@@ -114,12 +133,13 @@ export default function StrategySymbolPage() {
       ws.close()
       wsRef.current = null
     }
-  }, [symbol])
+  }, [symbol, inReplay])
 
   // Re-aggregate the 1m buffer into the selected interval.
-  const displayCandles = useMemo(
-    () => aggregateByInterval(candles, INTERVAL_MINUTES[interval]),
-    [candles, interval],
+  // In replay mode, use the fetched replay candles instead.
+  const displayCandles: FPCandle[] = useMemo(
+    () => (inReplay ? (replayCandles ?? []) : aggregateByInterval(candles, INTERVAL_MINUTES[interval])),
+    [candles, interval, inReplay, replayCandles],
   )
 
   // yAxis range tracks the visible zoom window. When user drags the
@@ -253,6 +273,7 @@ export default function StrategySymbolPage() {
               </button>
             ))}
           </div>
+          <ReplayForm onLoad={loadReplay} onLive={goLive} live={!inReplay} />
         </div>
       </div>
 
