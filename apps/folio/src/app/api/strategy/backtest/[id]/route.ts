@@ -46,6 +46,8 @@ export async function GET(
       size: t.size.toString(),
       pnl: t.pnl.toString(),
       fees: t.fees.toString(),
+      entry_snapshot: t.entrySnapshot,
+      exit_snapshot: t.exitSnapshot,
     })),
     equity: run.equity.map((p) => ({
       bar_time: p.barTime.toISOString(),

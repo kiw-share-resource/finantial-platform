@@ -12,6 +12,7 @@ interface ExecuteRequestBody {
   end: string;
   strategy: string;
   starting_capital: string;
+  params?: Record<string, unknown>;
 }
 
 interface ExecuteResponseBody {
@@ -30,6 +31,8 @@ interface ExecuteResponseBody {
     size: string;
     pnl: string;
     fees: string;
+    entry_snapshot: unknown | null;
+    exit_snapshot: unknown | null;
   }>;
   equity: Array<{ bar_time: string; equity: string; position: string }>;
 }
@@ -80,6 +83,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         size: t.size,
         pnl: t.pnl,
         fees: t.fees,
+        entrySnapshot: t.entry_snapshot ?? undefined,
+        exitSnapshot: t.exit_snapshot ?? undefined,
       })),
     });
     await db.backtestEquityPoint.createMany({
