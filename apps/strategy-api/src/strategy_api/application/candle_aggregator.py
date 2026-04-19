@@ -129,8 +129,8 @@ def upsample(candles_1m: list[FPCandle], target_minutes: int) -> list[FPCandle]:
                     lv.price,
                     {"buy_vol": Decimal("0"), "sell_vol": Decimal("0"), "buy_count": 0, "sell_count": 0},
                 )
-                slot["buy_vol"] += lv.buy_vol  # type: ignore[operator]
-                slot["sell_vol"] += lv.sell_vol  # type: ignore[operator]
+                slot["buy_vol"] += lv.buy_vol
+                slot["sell_vol"] += lv.sell_vol
                 slot["buy_count"] = int(slot["buy_count"]) + lv.buy_count
                 slot["sell_count"] = int(slot["sell_count"]) + lv.sell_count
         merged = [
