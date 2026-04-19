@@ -92,3 +92,48 @@ def test_mark_to_market_short() -> None:
                              fees=Decimal("3.25"), time=_t(60)))
     eq = mark_to_market(st, mark_price=Decimal("64500"))
     assert eq == Decimal("10046.75")
+
+
+def test_trade_record_has_snapshot_fields() -> None:
+    from strategy_api.domain.backtest.pnl import TradeRecord
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    tr = TradeRecord(
+        entry_time=datetime.fromtimestamp(0, tz=UTC),
+        exit_time=datetime.fromtimestamp(60, tz=UTC),
+        side="long",
+        entry_price=Decimal("100"),
+        exit_price=Decimal("105"),
+        size=Decimal("1"),
+        pnl=Decimal("4"),
+        fees=Decimal("1"),
+    )
+    assert tr.entry_snapshot is None
+    assert tr.exit_snapshot is None
+
+
+def test_apply_open_with_snapshot_preserves_it_through_close() -> None:
+    from strategy_api.domain.backtest.fill import Fill
+    from strategy_api.domain.backtest.pnl import PnlState, apply_fill
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    open_fill = Fill(
+        side="long", size=Decimal("0.1"), price=Decimal("100"),
+        fees=Decimal("0.05"), time=datetime.fromtimestamp(0, tz=UTC),
+    )
+    close_fill = Fill(
+        side="close_long", size=Decimal("0.1"), price=Decimal("105"),
+        fees=Decimal("0.05"), time=datetime.fromtimestamp(60, tz=UTC),
+    )
+
+    entry_snap = {"current": {"divergence": "bullish", "cvd": "100"}}
+    exit_snap = {"current": {"divergence": "bearish", "cvd": "120"}}
+
+    st = PnlState.initial(Decimal("10000"))
+    st = apply_fill(st, open_fill, snapshot=entry_snap)
+    st = apply_fill(st, close_fill, snapshot=exit_snap)
+    assert len(st.trades) == 1
+    assert st.trades[0].entry_snapshot == entry_snap
+    assert st.trades[0].exit_snapshot == exit_snap

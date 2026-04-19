@@ -20,6 +20,8 @@ class TradeRecord:
     size: Decimal
     pnl: Decimal
     fees: Decimal
+    entry_snapshot: dict | None = None
+    exit_snapshot: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -29,19 +31,26 @@ class PnlState:
     realized: Decimal
     trades: tuple[TradeRecord, ...] = field(default_factory=tuple)
     _open_entry_fees: Decimal = Decimal("0")
+    _open_entry_snapshot: dict | None = None
 
     @staticmethod
-    def initial(starting_capital: Decimal) -> PnlState:
+    def initial(starting_capital: Decimal) -> "PnlState":
         return PnlState(
             starting_capital=starting_capital,
             position=Position.flat(),
             realized=Decimal("0"),
             trades=(),
             _open_entry_fees=Decimal("0"),
+            _open_entry_snapshot=None,
         )
 
 
-def apply_fill(state: PnlState, fill: Fill) -> PnlState:
+def apply_fill(
+    state: PnlState,
+    fill: Fill,
+    *,
+    snapshot: dict | None = None,
+) -> PnlState:
     if fill.side in ("long", "short"):
         new_pos = Position(
             side=fill.side,
@@ -54,6 +63,7 @@ def apply_fill(state: PnlState, fill: Fill) -> PnlState:
             position=new_pos,
             realized=state.realized - fill.fees,
             _open_entry_fees=fill.fees,
+            _open_entry_snapshot=snapshot,
         )
 
     pos = state.position
@@ -78,6 +88,8 @@ def apply_fill(state: PnlState, fill: Fill) -> PnlState:
         size=pos.size,
         pnl=net,
         fees=total_fees,
+        entry_snapshot=state._open_entry_snapshot,
+        exit_snapshot=snapshot,
     )
     return replace(
         state,
@@ -85,6 +97,7 @@ def apply_fill(state: PnlState, fill: Fill) -> PnlState:
         realized=state.realized + gross - fill.fees,
         trades=state.trades + (trade,),
         _open_entry_fees=Decimal("0"),
+        _open_entry_snapshot=None,
     )
 
 
