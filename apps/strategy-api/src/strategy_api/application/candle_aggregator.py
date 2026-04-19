@@ -5,7 +5,7 @@ from a single CandleManager; future phases can reuse it for back-testing.
 """
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from strategy_api.domain.candles import FPCandle, FPLevel
@@ -75,3 +75,71 @@ def aggregate(
         levels=levels,
         is_closed=True,
     )
+
+
+def aggregate_minute_by_minute(
+    trades: list[TradeEvent],
+    bucket_size: Decimal,
+) -> list[FPCandle]:
+    """Group trades by minute and run `aggregate` on each non-empty minute.
+
+    Empty minutes between active ones are skipped — consumers that need a
+    dense timeline can fill gaps themselves.
+    """
+    if not trades:
+        return []
+    by_minute: dict[int, list[TradeEvent]] = defaultdict(list)
+    for t in trades:
+        minute_ms = t.timestamp_ns // (60 * 1_000_000_000)
+        by_minute[minute_ms].append(t)
+    out: list[FPCandle] = []
+    last_price = trades[0].price
+    for minute_ms in sorted(by_minute):
+        start = datetime.fromtimestamp(minute_ms * 60, tz=UTC)  # minute_ms is whole minutes
+        end = start + timedelta(minutes=1)
+        candle = aggregate(by_minute[minute_ms], start, end, bucket_size, last_price)
+        out.append(candle)
+        if by_minute[minute_ms]:
+            last_price = by_minute[minute_ms][-1].price
+    return out
+
+
+def upsample(candles_1m: list[FPCandle], target_minutes: int) -> list[FPCandle]:
+    """Combine N consecutive 1m candles into `target_minutes` candles.
+
+    Levels are unioned (buy_vol/sell_vol summed per price). OHLC taken from
+    open of first / close of last / min(low) / max(high). total_volume and
+    delta summed. Partial trailing buckets are preserved.
+    """
+    if target_minutes <= 1 or not candles_1m:
+        return list(candles_1m)
+    out: list[FPCandle] = []
+    for i in range(0, len(candles_1m), target_minutes):
+        chunk = candles_1m[i : i + target_minutes]
+        levels: dict[Decimal, dict[str, Decimal]] = {}
+        for c in chunk:
+            for lv in c.levels:
+                slot = levels.setdefault(
+                    lv.price, {"buy_vol": Decimal("0"), "sell_vol": Decimal("0")},
+                )
+                slot["buy_vol"] += lv.buy_vol
+                slot["sell_vol"] += lv.sell_vol
+        merged = [
+            FPLevel(price=p, buy_vol=v["buy_vol"], sell_vol=v["sell_vol"])
+            for p, v in sorted(levels.items())
+        ]
+        out.append(
+            FPCandle(
+                open_time=chunk[0].open_time,
+                close_time=chunk[-1].close_time,
+                open=chunk[0].open,
+                high=max(c.high for c in chunk),
+                low=min(c.low for c in chunk),
+                close=chunk[-1].close,
+                total_volume=sum((c.total_volume for c in chunk), Decimal("0")),
+                delta=sum((c.delta for c in chunk), Decimal("0")),
+                levels=merged,
+                is_closed=all(c.is_closed for c in chunk),
+            )
+        )
+    return out
