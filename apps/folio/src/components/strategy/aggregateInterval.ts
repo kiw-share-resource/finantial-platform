@@ -43,7 +43,7 @@ export function aggregateByInterval(
     let low = parseFloat(first.low)
     let totalVol = 0
     let delta = 0
-    const levelMap = new Map<string, { ask: number; bid: number }>()
+    const levelMap = new Map<string, { ask: number; bid: number; askCount: number; bidCount: number }>()
     let allClosed = true
 
     for (const c of group) {
@@ -55,18 +55,22 @@ export function aggregateByInterval(
       delta += parseFloat(c.delta) || 0
       if (!c.is_closed) allClosed = false
       for (const lv of c.levels) {
-        const entry = levelMap.get(lv.price) ?? { ask: 0, bid: 0 }
+        const entry = levelMap.get(lv.price) ?? { ask: 0, bid: 0, askCount: 0, bidCount: 0 }
         entry.ask += parseFloat(lv.buy_vol) || 0
         entry.bid += parseFloat(lv.sell_vol) || 0
+        entry.askCount += lv.buy_count ?? 0
+        entry.bidCount += lv.sell_count ?? 0
         levelMap.set(lv.price, entry)
       }
     }
 
     const levels: FPLevel[] = Array.from(levelMap.entries())
-      .map(([price, { ask, bid }]) => ({
+      .map(([price, { ask, bid, askCount, bidCount }]) => ({
         price,
         buy_vol: ask.toString(),
         sell_vol: bid.toString(),
+        buy_count: askCount,
+        sell_count: bidCount,
       }))
       .sort((a, b) => parseFloat(a.price) - parseFloat(b.price))
 

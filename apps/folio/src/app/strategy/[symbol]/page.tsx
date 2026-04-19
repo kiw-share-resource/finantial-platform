@@ -63,7 +63,7 @@ export default function StrategySymbolPage() {
   )
 
   const [interval, setInterval_] = useState<Interval>('1m')
-  const [mode, setMode] = useState<FootprintMode>('bidAsk')
+  const [mode, setMode] = useState<FootprintMode>('count')
   const [candles, setCandles] = useState<FPCandle[]>([])
   const [conn, setConn] = useState<ConnState>('connecting')
   const [error, setError] = useState<string | null>(null)
