@@ -138,8 +138,8 @@ export default function StrategySymbolPage() {
   // Re-aggregate the 1m buffer into the selected interval.
   // In replay mode, use the fetched replay candles instead.
   const displayCandles: FPCandle[] = useMemo(
-    () => (inReplay ? (replayCandles ?? []) : aggregateByInterval(candles, INTERVAL_MINUTES[interval])),
-    [candles, interval, inReplay, replayCandles],
+    () => (inReplay ? (replayCandles ?? []) : aggregateByInterval(candles, INTERVAL_MINUTES[interval], bucketSize)),
+    [candles, interval, inReplay, replayCandles, bucketSize],
   )
 
   // yAxis range tracks the visible zoom window. When user drags the

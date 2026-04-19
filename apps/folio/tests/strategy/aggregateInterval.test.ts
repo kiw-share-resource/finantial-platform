@@ -22,7 +22,8 @@ describe('aggregateByInterval', () => {
         delta: -1,
       }),
     )
-    const agg = aggregateByInterval(candles, 5)
+    // bucketSize=1 → coarseBucket=5; prices 100–104 all floor to 100 → 1 merged level
+    const agg = aggregateByInterval(candles, 5, 1)
     expect(agg).toHaveLength(1)
     const c = agg[0]
     expect(c.open_time).toBe('2024-01-01T00:00:00Z')
@@ -31,7 +32,9 @@ describe('aggregateByInterval', () => {
     expect(parseFloat(c.low)).toBe(95)
     expect(parseFloat(c.total_volume)).toBe(15)
     expect(parseFloat(c.delta)).toBe(-5)
-    expect(c.levels).toHaveLength(5)
+    expect(c.levels).toHaveLength(1)
+    expect(parseFloat(c.levels[0].buy_vol)).toBe(5)
+    expect(parseFloat(c.levels[0].sell_vol)).toBe(10)
   })
 
   it('sums ask/bid per price across levels in the group', () => {
@@ -39,7 +42,8 @@ describe('aggregateByInterval', () => {
       makeCandle('2024-01-01T00:00:00Z', { levels: [[100, 1, 2], [110, 3, 4]] }),
       makeCandle('2024-01-01T00:01:00Z', { levels: [[100, 5, 6], [110, 7, 8]] }),
     ]
-    const agg = aggregateByInterval(candles, 5)
+    // bucketSize=1 → coarseBucket=5; prices 100 and 110 floor to 100 and 110 → 2 separate levels
+    const agg = aggregateByInterval(candles, 5, 1)
     expect(agg).toHaveLength(1)
     const lv100 = agg[0].levels.find((l) => parseFloat(l.price) === 100)!
     const lv110 = agg[0].levels.find((l) => parseFloat(l.price) === 110)!
