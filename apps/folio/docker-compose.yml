@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: folio123
       POSTGRES_DB: folio
     ports:
-      - "5434:5432"
+      - "5436:5432"
     volumes:
       - folio_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -28,6 +28,14 @@ services:
       EXCHANGE: "binance"
       STRATEGY_SYMBOLS: "BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT"
       BINANCE_BACKFILL_HOURS: "1"
+      RECORDING_ENABLED: "true"
+      STORAGE_BACKEND: "minio"
+      MINIO_ENDPOINT: "http://minio:9000"
+      MINIO_ACCESS_KEY: "folio"
+      MINIO_SECRET_KEY: "folio123"
+      MINIO_BUCKET_TRADES: "folio-trades"
+      MINIO_BUCKET_CANDLES: "folio-candles"
+      RETENTION_TRADE_DAYS: "7"
     depends_on:
       minio:
         condition: service_healthy
@@ -45,8 +53,8 @@ services:
       MINIO_ROOT_USER: folio
       MINIO_ROOT_PASSWORD: folio123
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "9002:9000"
+      - "9003:9001"
     volumes:
       - folio_miniodata:/data
     healthcheck:
