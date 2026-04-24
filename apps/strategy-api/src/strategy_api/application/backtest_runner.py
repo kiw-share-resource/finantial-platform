@@ -94,11 +94,12 @@ class BacktestRunner:
                     position=pnl.position,
                     next_bar=bar,
                 )
+                reason = pending_signal.exit_reason
                 if isinstance(result, Fill):
-                    pnl = apply_fill(pnl, result, snapshot=wire_snap)
+                    pnl = apply_fill(pnl, result, snapshot=wire_snap, exit_reason=reason)
                 elif isinstance(result, list):
                     for f in result:
-                        pnl = apply_fill(pnl, f, snapshot=wire_snap)
+                        pnl = apply_fill(pnl, f, snapshot=wire_snap, exit_reason=reason)
                 pending_signal = None
 
             pending_signal = self.strategy.on_bar(bar, snapshot, pnl.position)
@@ -107,6 +108,19 @@ class BacktestRunner:
             equity_points.append(
                 EquityPoint(bar_time=bar.close_time, equity=equity, position=pnl.position.side)
             )
+
+        # Flush remaining open position at end-of-window using the last bar's close.
+        if pnl.position.side != "flat" and candles_list:
+            last = candles_list[-1]
+            close_side = "close_long" if pnl.position.side == "long" else "close_short"
+            flush_fill = Fill(
+                side=close_side,
+                price=last.close,
+                size=pnl.position.size,
+                time=last.close_time,
+                fees=Decimal("0"),
+            )
+            pnl = apply_fill(pnl, flush_fill, snapshot=None, exit_reason="end_of_window")
 
         return BacktestResult(
             starting_capital=self.starting_capital,
