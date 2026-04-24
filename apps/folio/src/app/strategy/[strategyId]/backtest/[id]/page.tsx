@@ -101,10 +101,12 @@ export default function BacktestDetailPage(props: { params: Promise<{ id: string
 
   function handleRerun() {
     if (!verdict?.paramDelta || !run) return
+    const baseParams = (run.params as Record<string, number | string> | null) ?? {}
     const qs = new URLSearchParams({
       symbol: run.symbol,
       start: run.start,
       end: run.end,
+      ...Object.fromEntries(Object.entries(baseParams).map(([k, v]) => [k, String(v)])),
       ...Object.fromEntries(Object.entries(verdict.paramDelta).map(([k, v]) => [k, String(v)])),
     })
     router.push(`/strategy/order-flow/backtest?${qs.toString()}`)
