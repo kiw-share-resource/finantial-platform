@@ -18,12 +18,16 @@ from strategy_api.domain.features import FeatureSnapshot
 Side = Literal["flat", "long", "short"]
 
 
+ExitReason = Literal["time_stop", "opposite_signal", "end_of_window"]
+
+
 @dataclass(frozen=True)
 class Signal:
     """Strategy's desired target position at the end of a bar."""
 
     target: Side
     size: Decimal  # base-unit size for a long/short target; ignored when target='flat'
+    exit_reason: ExitReason | None = None  # set only when target='flat' AND closing an open position
 
 
 @dataclass(frozen=True)
