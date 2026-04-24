@@ -151,6 +151,7 @@ class BacktestTradeOut(BaseModel):
     fees: Decimal
     entry_snapshot: dict | None = None
     exit_snapshot: dict | None = None
+    exit_reason: str | None = None
 
 
 class BacktestEquityPointOut(BaseModel):
@@ -166,5 +167,7 @@ class BacktestExecuteResponse(BaseModel):
     win_rate: float
     profit_factor: float
     trade_count: int
+    baseline_return: DecimalStr
+    baseline_pnl: DecimalStr
     trades: list[BacktestTradeOut]
     equity: list[BacktestEquityPointOut]

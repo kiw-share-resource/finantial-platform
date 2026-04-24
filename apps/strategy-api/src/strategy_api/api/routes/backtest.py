@@ -80,6 +80,16 @@ def _build_strategy(key: str, starting_capital: Decimal, *, max_holding_bars: in
 @router.post("/api/backtest/execute", response_model=BacktestExecuteResponse)
 async def execute(request: Request, req: BacktestExecuteRequest) -> BacktestExecuteResponse:
     candles = await _load_candles_for_window(request, req.symbol, req.start, req.end)
+
+    if candles:
+        first_open = candles[0].open
+        last_close = candles[-1].close
+        baseline_return = (last_close - first_open) / first_open if first_open > 0 else Decimal("0")
+        baseline_pnl = baseline_return * req.starting_capital
+    else:
+        baseline_return = Decimal("0")
+        baseline_pnl = Decimal("0")
+
     p = req.params or BacktestParams()
 
     strategy = _build_strategy(req.strategy, req.starting_capital, max_holding_bars=p.max_holding_bars)
@@ -106,6 +116,8 @@ async def execute(request: Request, req: BacktestExecuteRequest) -> BacktestExec
         win_rate=win_rate(trade_pnls),
         profit_factor=profit_factor(trade_pnls),
         trade_count=len(result.trades),
+        baseline_return=baseline_return,
+        baseline_pnl=baseline_pnl,
         trades=[
             BacktestTradeOut(
                 entry_time=t.entry_time, exit_time=t.exit_time, side=t.side,
@@ -113,6 +125,7 @@ async def execute(request: Request, req: BacktestExecuteRequest) -> BacktestExec
                 pnl=t.pnl, fees=t.fees,
                 entry_snapshot=t.entry_snapshot,
                 exit_snapshot=t.exit_snapshot,
+                exit_reason=t.exit_reason,
             )
             for t in result.trades
         ],
