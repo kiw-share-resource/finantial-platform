@@ -19,7 +19,7 @@ export interface VerdictInput {
   params: VerdictParams
 }
 
-export type VerdictKind = 'profitable' | 'time_stop' | 'whipsaw' | 'structural' | 'noisy' | 'insufficient_data'
+export type VerdictKind = 'profitable' | 'time_stop' | 'whipsaw' | 'noisy' | 'insufficient_data'
 
 export interface Verdict {
   kind: VerdictKind
@@ -28,7 +28,7 @@ export interface Verdict {
   paramDelta: Partial<VerdictParams> | null
 }
 
-function barsHeld(t: BacktestTradeLite): number {
+function minutesHeld(t: BacktestTradeLite): number {
   return (new Date(t.exit_time).getTime() - new Date(t.entry_time).getTime()) / 60_000
 }
 
@@ -67,7 +67,7 @@ export function buildVerdict(input: VerdictInput): Verdict {
   const countReason = (r: string) => losing.filter((t) => t.exit_reason === r).length
   const timeStopFrac = countReason('time_stop') / losing.length
   const oppositeFrac = countReason('opposite_signal') / losing.length
-  const avgBars = losing.reduce((acc, t) => acc + barsHeld(t), 0) / losing.length
+  const avgMinutes = losing.reduce((acc, t) => acc + minutesHeld(t), 0) / losing.length
 
   if (timeStopFrac > 0.6) {
     const next = input.params.max_holding_bars * 2
@@ -79,11 +79,12 @@ export function buildVerdict(input: VerdictInput): Verdict {
     }
   }
 
-  if (oppositeFrac > 0.6 && avgBars < 3) {
+  // avg < 3 minutes (3 bars at 1-minute candles)
+  if (oppositeFrac > 0.6 && avgMinutes < 3) {
     const next = input.params.divergence_lookback * 2
     return {
       kind: 'whipsaw',
-      headline: `Losing run — most losing trades flipped to the opposite signal within ${avgBars.toFixed(1)} bars.`,
+      headline: `Losing run — most losing trades flipped to the opposite signal within ${avgMinutes.toFixed(1)} bars.`,
       suggestion: `Raise divergence_lookback from ${input.params.divergence_lookback} → ${next} to filter out noise.`,
       paramDelta: { divergence_lookback: next },
     }

@@ -47,11 +47,38 @@ describe('buildVerdict', () => {
     expect(r.paramDelta).toEqual({ divergence_lookback: 16 })
   })
 
-  it('no losing trades returns insufficient_data', () => {
+  it('profitable run with only wins returns profitable kind', () => {
     const r = buildVerdict({
-      starting_capital: '10000', final_equity: '10000', trades: [], params: baseParams,
+      starting_capital: '10000',
+      final_equity: '10500',
+      trades: [trade('long', 500, 'opposite_signal', 10)],
+      params: baseParams,
+    } as VerdictInput)
+    expect(r.kind).toBe('profitable')
+    expect(r.paramDelta).toBeNull()
+  })
+
+  it('no trades at all returns insufficient_data', () => {
+    const r = buildVerdict({
+      starting_capital: '10000',
+      final_equity: '10000',
+      trades: [],
+      params: baseParams,
     } as VerdictInput)
     expect(r.kind).toBe('insufficient_data')
     expect(r.paramDelta).toBeNull()
+  })
+
+  it('mixed exit reasons returns noisy kind', () => {
+    const trades = [
+      ...Array.from({ length: 4 }, () => trade('long', -5, 'time_stop', 10)),
+      ...Array.from({ length: 4 }, () => trade('long', -5, 'opposite_signal', 5)),
+      ...Array.from({ length: 2 }, () => trade('long', -5, 'end_of_window', 15)),
+    ]
+    const r = buildVerdict({
+      starting_capital: '10000', final_equity: '9000', trades, params: baseParams,
+    } as VerdictInput)
+    expect(r.kind).toBe('noisy')
+    expect(r.paramDelta).toEqual({ divergence_lookback: 16 })
   })
 })
