@@ -12,6 +12,7 @@ export interface BacktestTrade {
   size: string;
   pnl: string;
   fees: string;
+  exit_reason?: string | null;
   entry_snapshot: FeatureSnapshotPayload | null;
   exit_snapshot: FeatureSnapshotPayload | null;
 }
@@ -63,10 +64,11 @@ function TradeRow({ trade, index }: { trade: BacktestTrade; index: number }) {
         <td style={{ padding: "8px 12px" }}>{trade.size}</td>
         <td style={{ padding: "8px 12px", color: parseFloat(trade.pnl) >= 0 ? "var(--positive)" : "var(--negative)" }}>{trade.pnl}</td>
         <td style={{ padding: "8px 12px" }}>{trade.fees}</td>
+        <td style={{ padding: "8px 12px" }}>{trade.exit_reason ?? '—'}</td>
       </tr>
       {open && (
         <tr>
-          <td colSpan={9} style={{ padding: "10px 14px 14px 40px", background: "var(--section-bg)", borderTop: "1px solid var(--border)" }}>
+          <td colSpan={10} style={{ padding: "10px 14px 14px 40px", background: "var(--section-bg)", borderTop: "1px solid var(--border)" }}>
             <section
               id={`trade-${index}-detail`}
               role="region"
@@ -125,7 +127,7 @@ export function BacktestTradeTable({ trades }: BacktestTradeTableProps) {
       >
         <thead>
           <tr style={{ background: "var(--section-bg)" }}>
-            {["", "Entry", "Exit", "Side", "Entry $", "Exit $", "Size", "PnL", "Fees"].map((h) => (
+            {["", "Entry", "Exit", "Side", "Entry $", "Exit $", "Size", "PnL", "Fees", "Exit Reason"].map((h) => (
               <th
                 key={h}
                 style={{
