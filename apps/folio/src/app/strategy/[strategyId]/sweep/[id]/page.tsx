@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useMemo, useState } from "react";
+import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { SweepProgressGrid, type SweepProgressRow } from "@/components/strategy/sweep/SweepProgressGrid";
@@ -49,6 +49,10 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
   const [sweep, setSweep] = useState<SweepDetail | null>(null);
   const [tab, setTab] = useState<Tab>("table");
   const [refining, setRefining] = useState(false);
+  const [refineError, setRefineError] = useState<string | null>(null);
+
+  const statusRef = useRef<string | null>(null);
+  useEffect(() => { statusRef.current = sweep?.status ?? null; }, [sweep?.status]);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,12 +64,18 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
     }
     load();
     const t = setInterval(() => {
-      if (sweep?.status === "queued" || sweep?.status === "running") load();
+      const s = statusRef.current;
+      if (s === "queued" || s === "running") load();
     }, 2000);
     return () => { cancelled = true; clearInterval(t); };
-  }, [id, sweep?.status]);
+  }, [id]);
 
   const axisNames = useMemo(() => (sweep ? Object.keys(sweep.axes) : []), [sweep]);
+
+  useEffect(() => {
+    if (tab === "heatmap" && axisNames.length !== 2) setTab("table");
+  }, [tab, axisNames.length]);
+
   const suggestion = useMemo(() => {
     if (!sweep || sweep.status !== "done") return null;
     return buildSweepSuggestion({
@@ -77,15 +87,22 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
   async function handleRefine(newAxes: Record<string, number[]>, rationale: string) {
     if (!sweep) return;
     setRefining(true);
+    setRefineError(null);
     try {
       const r = await fetch(`/api/strategy/sweep/${sweep.id}/refine`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ axes: newAxes, rationale }),
       });
-      if (!r.ok) return;
+      if (!r.ok) {
+        const body = (await r.json().catch(() => ({ error: `HTTP ${r.status}` }))) as { error?: string };
+        setRefineError(body.error ?? `Refine failed (HTTP ${r.status}).`);
+        return;
+      }
       const body = (await r.json()) as { id: string };
       router.push(`/strategy/${strategyId}/sweep/${body.id}`);
+    } catch (e: unknown) {
+      setRefineError(e instanceof Error ? e.message : "Refine failed.");
     } finally {
       setRefining(false);
     }
@@ -130,6 +147,12 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
       {sweep && sweep.status === "done" && suggestion && (
         <div style={{ marginBottom: 20 }}>
           <SweepRefineCard suggestion={suggestion} onRefine={handleRefine} pending={refining} />
+        </div>
+      )}
+
+      {refineError && (
+        <div style={{ marginBottom: 20, color: "var(--negative)", fontSize: 13 }}>
+          {refineError}
         </div>
       )}
 
