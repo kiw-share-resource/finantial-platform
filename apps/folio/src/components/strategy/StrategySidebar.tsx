@@ -19,6 +19,7 @@ const SECTIONS: Section[] = [
   { slug: "chart", label: "Chart & features" },
   { slug: "docs", label: "Documentation" },
   { slug: "backtest", label: "Backtest" },
+  { slug: "sweep", label: "Sweep" },
   { slug: "live", label: "Live trading", soon: true },
 ];
 
