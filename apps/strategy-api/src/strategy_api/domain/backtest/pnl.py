@@ -22,6 +22,7 @@ class TradeRecord:
     fees: Decimal
     entry_snapshot: dict[str, object] | None = None
     exit_snapshot: dict[str, object] | None = None
+    exit_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ def apply_fill(
     fill: Fill,
     *,
     snapshot: dict[str, object] | None = None,
+    exit_reason: str | None = None,
 ) -> PnlState:
     if fill.side in ("long", "short"):
         new_pos = Position(
@@ -90,6 +92,7 @@ def apply_fill(
         fees=total_fees,
         entry_snapshot=state._open_entry_snapshot,
         exit_snapshot=snapshot,
+        exit_reason=exit_reason,
     )
     return replace(
         state,
