@@ -33,8 +33,11 @@ interface ExecuteResponseBody {
     fees: string;
     entry_snapshot: unknown | null;
     exit_snapshot: unknown | null;
+    exit_reason: string | null;
   }>;
   equity: Array<{ bar_time: string; equity: string; position: string }>;
+  baseline_return: string;
+  baseline_pnl: string;
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -85,6 +88,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         fees: t.fees,
         entrySnapshot: t.entry_snapshot ?? undefined,
         exitSnapshot: t.exit_snapshot ?? undefined,
+        exitReason: t.exit_reason ?? null,
       })),
     });
     await db.backtestEquityPoint.createMany({
@@ -106,6 +110,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         winRate: result.win_rate,
         profitFactor: result.profit_factor,
         tradeCount: result.trade_count,
+        baselineReturn: result.baseline_return,
+        baselinePnl: result.baseline_pnl,
         completedAt: new Date(),
       },
     });
