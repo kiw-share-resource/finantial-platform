@@ -30,6 +30,46 @@ function cartesian(axes: Record<string, number[]>): Array<Record<string, number>
   return out;
 }
 
+export async function GET(): Promise<NextResponse> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const sweeps = await db.backtestSweep.findMany({
+    where: { userId: session.user.id },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    include: {
+      runs: {
+        select: { sharpe: true, finalEquity: true },
+      },
+    },
+  });
+
+  return NextResponse.json(
+    sweeps.map((s) => {
+      const sharpes = s.runs.map((r) => r.sharpe).filter((v): v is number => typeof v === "number");
+      const finals = s.runs
+        .map((r) => (r.finalEquity ? parseFloat(r.finalEquity.toString()) : null))
+        .filter((v): v is number => typeof v === "number");
+      return {
+        id: s.id,
+        label: s.label,
+        symbol: s.symbol,
+        start: s.startTime.toISOString(),
+        end: s.endTime.toISOString(),
+        strategy: s.strategyKey,
+        status: s.status,
+        completed_count: s.completedCount,
+        total_count: s.totalCount,
+        parent_sweep_id: s.parentSweepId,
+        created_at: s.createdAt.toISOString(),
+        best_sharpe: sharpes.length ? Math.max(...sharpes) : null,
+        best_final_equity: finals.length ? Math.max(...finals) : null,
+      };
+    }),
+  );
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
