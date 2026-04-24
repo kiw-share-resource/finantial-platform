@@ -31,6 +31,9 @@ export async function GET(
     strategy: run.strategyKey,
     status: run.status,
     error_message: run.errorMessage,
+    starting_capital: run.startingCapital.toString(),
+    baseline_return: run.baselineReturn ? run.baselineReturn.toString() : null,
+    baseline_pnl: run.baselinePnl ? run.baselinePnl.toString() : null,
     final_equity: run.finalEquity ? run.finalEquity.toString() : null,
     sharpe: run.sharpe,
     max_drawdown_pct: run.maxDrawdownPct,
@@ -48,6 +51,7 @@ export async function GET(
       fees: t.fees.toString(),
       entry_snapshot: t.entrySnapshot,
       exit_snapshot: t.exitSnapshot,
+      exit_reason: t.exitReason ?? null,
     })),
     equity: run.equity.map((p) => ({
       bar_time: p.barTime.toISOString(),
