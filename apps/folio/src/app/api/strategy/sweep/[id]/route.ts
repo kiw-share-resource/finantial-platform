@@ -69,3 +69,41 @@ export async function GET(
     })),
   });
 }
+
+interface PatchBody {
+  status?: "queued" | "running" | "done" | "error";
+  completedCount?: number;
+  completedAt?: string | null;
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+
+  const sweep = await db.backtestSweep.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
+  if (!sweep) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const body = (await req.json()) as PatchBody;
+  const data: { status?: string; completedCount?: number; completedAt?: Date | null } = {};
+  if (body.status !== undefined) data.status = body.status;
+  if (body.completedCount !== undefined) data.completedCount = body.completedCount;
+  if (body.completedAt !== undefined) data.completedAt = body.completedAt ? new Date(body.completedAt) : null;
+
+  const updated = await db.backtestSweep.update({
+    where: { id },
+    data,
+    select: { id: true, status: true, completedCount: true, totalCount: true, completedAt: true },
+  });
+
+  return NextResponse.json({
+    id: updated.id,
+    status: updated.status,
+    completed_count: updated.completedCount,
+    total_count: updated.totalCount,
+    completed_at: updated.completedAt?.toISOString() ?? null,
+  });
+}
