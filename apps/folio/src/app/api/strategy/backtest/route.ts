@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 
 import { authOptions } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { db, Prisma } from "@/lib/db";
 
 const BASE = process.env.STRATEGY_API_URL ?? "http://localhost:8001";
 
@@ -56,6 +56,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       strategyKey: body.strategy,
       startingCapital: body.starting_capital,
       status: "running",
+      params: body.params !== undefined ? (body.params as Prisma.InputJsonValue) : undefined,
     },
   });
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 export interface BacktestParams {
   max_holding_bars: number;
@@ -33,11 +34,18 @@ export interface BacktestFormProps {
 }
 
 export function BacktestForm({ onSubmit, pending = false }: BacktestFormProps) {
-  const [symbol, setSymbol] = useState("BTCUSDT");
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
+  const sp = useSearchParams();
+  const [symbol, setSymbol] = useState(() => sp?.get("symbol") ?? "BTCUSDT");
+  const [start, setStart] = useState(() => sp?.get("start") ?? "");
+  const [end, setEnd] = useState(() => sp?.get("end") ?? "");
   const [capital, setCapital] = useState("10000");
-  const [params, setParams] = useState<BacktestParams>(DEFAULT_PARAMS);
+  const [params, setParams] = useState<BacktestParams>(() => ({
+    max_holding_bars: sp?.get("max_holding_bars") !== null ? Number(sp?.get("max_holding_bars")) || DEFAULT_PARAMS.max_holding_bars : DEFAULT_PARAMS.max_holding_bars,
+    divergence_lookback: sp?.get("divergence_lookback") !== null ? Number(sp?.get("divergence_lookback")) || DEFAULT_PARAMS.divergence_lookback : DEFAULT_PARAMS.divergence_lookback,
+    slope_n: sp?.get("slope_n") !== null ? Number(sp?.get("slope_n")) || DEFAULT_PARAMS.slope_n : DEFAULT_PARAMS.slope_n,
+    stacked_min_ratio: DEFAULT_PARAMS.stacked_min_ratio,
+    value_area_coverage: DEFAULT_PARAMS.value_area_coverage,
+  }));
 
   const setParam = <K extends keyof BacktestParams>(key: K, value: BacktestParams[K]) =>
     setParams((p) => ({ ...p, [key]: value }));

@@ -32,6 +32,7 @@ export async function GET(
     status: run.status,
     error_message: run.errorMessage,
     starting_capital: run.startingCapital.toString(),
+    params: run.params ?? null,
     baseline_return: run.baselineReturn ? run.baselineReturn.toString() : null,
     baseline_pnl: run.baselinePnl ? run.baselinePnl.toString() : null,
     final_equity: run.finalEquity ? run.finalEquity.toString() : null,

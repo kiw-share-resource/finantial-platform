@@ -176,6 +176,7 @@ model BacktestRun {
   tradeCount      Int?
   baselineReturn  Decimal?
   baselinePnl     Decimal?
+  params          Json?
 
   createdAt       DateTime  @default(now())
   completedAt     DateTime?

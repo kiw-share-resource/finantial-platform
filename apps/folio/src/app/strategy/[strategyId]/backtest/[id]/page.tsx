@@ -17,6 +17,7 @@ import { ExitReasonCard } from '@/components/strategy/backtest/ExitReasonCard'
 import { SideBaselineCard } from '@/components/strategy/backtest/SideBaselineCard'
 import { TradesTableCard } from '@/components/strategy/backtest/TradesTableCard'
 import { buildVerdict } from '@/lib/build-verdict'
+import type { VerdictParams } from '@/lib/build-verdict'
 
 interface BacktestDetail {
   id: string
@@ -35,6 +36,7 @@ interface BacktestDetail {
   trade_count: number | null
   baseline_return: string | null
   baseline_pnl: string | null
+  params: Record<string, unknown> | null
   trades: BacktestTrade[]
   equity: EquityPoint[]
 }
@@ -77,6 +79,12 @@ export default function BacktestDetailPage(props: { params: Promise<{ id: string
 
   const verdict = useMemo(() => {
     if (!run || run.status !== 'done' || run.final_equity === null) return null
+    const p = (run.params as Partial<VerdictParams>) ?? null
+    const mergedParams = {
+      max_holding_bars: p?.max_holding_bars ?? 30,
+      divergence_lookback: p?.divergence_lookback ?? 8,
+      slope_n: p?.slope_n ?? 20,
+    }
     return buildVerdict({
       starting_capital: run.starting_capital ?? '10000',
       final_equity: run.final_equity,
@@ -85,9 +93,9 @@ export default function BacktestDetailPage(props: { params: Promise<{ id: string
         pnl: t.pnl,
         entry_time: t.entry_time,
         exit_time: t.exit_time,
-        exit_reason: (t as unknown as { exit_reason?: string | null }).exit_reason ?? null,
+        exit_reason: t.exit_reason ?? null,
       })),
-      params: { max_holding_bars: 30, divergence_lookback: 8, slope_n: 20 },
+      params: mergedParams,
     })
   }, [run])
 
