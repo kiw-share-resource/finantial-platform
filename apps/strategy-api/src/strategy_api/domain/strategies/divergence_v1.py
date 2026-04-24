@@ -43,11 +43,11 @@ class DivergenceV1:
 
         opposite = ("bearish" if position.side == "long" else "bullish")
         if div == opposite:
-            return Signal(target="flat", size=Decimal("0"))
+            return Signal(target="flat", size=Decimal("0"), exit_reason="opposite_signal")
 
         if position.entry_time is not None:
             elapsed_bars = int((bar.close_time - position.entry_time).total_seconds() // 60)
             if elapsed_bars >= self.max_holding_bars:
-                return Signal(target="flat", size=Decimal("0"))
+                return Signal(target="flat", size=Decimal("0"), exit_reason="time_stop")
 
         return Signal(target=position.side, size=position.size)
