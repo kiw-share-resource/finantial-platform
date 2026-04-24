@@ -17,11 +17,12 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  accounts      Account[]
-  holdings      Holding[]
-  sessions      Session[]
-  activityLogs  ActivityLog[]
-  backtestRuns  BacktestRun[]
+  accounts       Account[]
+  holdings       Holding[]
+  sessions       Session[]
+  activityLogs   ActivityLog[]
+  backtestRuns   BacktestRun[]
+  backtestSweeps BacktestSweep[]
 }
 
 model ActivityLog {
@@ -177,6 +178,8 @@ model BacktestRun {
   baselineReturn  Decimal?
   baselinePnl     Decimal?
   params          Json?
+  sweepId         String?
+  sweep           BacktestSweep? @relation(fields: [sweepId], references: [id], onDelete: SetNull)
 
   createdAt       DateTime  @default(now())
   completedAt     DateTime?
@@ -186,6 +189,7 @@ model BacktestRun {
   equity  BacktestEquityPoint[]
 
   @@index([userId, createdAt])
+  @@index([sweepId])
 }
 
 model BacktestTrade {
@@ -218,4 +222,30 @@ model BacktestEquityPoint {
   run      BacktestRun @relation(fields: [runId], references: [id], onDelete: Cascade)
 
   @@index([runId, barTime])
+}
+
+model BacktestSweep {
+  id              String    @id @default(cuid())
+  userId          String
+  label           String?
+  symbol          String
+  startTime       DateTime
+  endTime         DateTime
+  strategyKey     String
+  startingCapital Decimal
+  axes            Json
+  status          String
+  completedCount  Int       @default(0)
+  totalCount      Int
+  parentSweepId   String?
+  rationale       String?
+  createdAt       DateTime  @default(now())
+  completedAt     DateTime?
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  runs            BacktestRun[]
+  parent          BacktestSweep?  @relation("SweepChain", fields: [parentSweepId], references: [id])
+  children        BacktestSweep[] @relation("SweepChain")
+
+  @@index([userId, createdAt])
 }
