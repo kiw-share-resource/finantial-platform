@@ -18,6 +18,7 @@ export interface BacktestRunsTableProps {
   axisNames: string[];
   strategyId: string;
   groupId: string;
+  launchId: string;
 }
 
 type SortKey = "sharpe" | "final_equity" | "win_rate" | "profit_factor" | "trade_count";
@@ -36,7 +37,7 @@ function paretoIndices(runs: BacktestRunsTableRun[]): Set<number> {
   return out;
 }
 
-export function BacktestRunsTable({ runs, axisNames, strategyId, groupId }: BacktestRunsTableProps) {
+export function BacktestRunsTable({ runs, axisNames, strategyId, groupId, launchId }: BacktestRunsTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>("sharpe");
   const [desc, setDesc] = useState(true);
 
@@ -95,7 +96,7 @@ export function BacktestRunsTable({ runs, axisNames, strategyId, groupId }: Back
                 <td style={{ textAlign: "right", padding: "6px 10px", borderBottom: "1px solid var(--section-bg)" }}>{r.profit_factor != null && isFinite(r.profit_factor) ? r.profit_factor.toFixed(2) : "—"}</td>
                 <td style={{ textAlign: "right", padding: "6px 10px", borderBottom: "1px solid var(--section-bg)" }}>{r.trade_count ?? "—"}</td>
                 <td style={{ padding: "6px 10px", borderBottom: "1px solid var(--section-bg)" }}>
-                  <Link href={`/strategy/${strategyId}/backtest/${groupId}/run/${r.id}`} style={{ fontSize: 11, color: "var(--text-muted)" }}>open →</Link>
+                  <Link href={`/strategy/${strategyId}/backtest/${groupId}/launch/${launchId}/run/${r.id}`} style={{ fontSize: 11, color: "var(--text-muted)" }}>open →</Link>
                 </td>
               </tr>
             );

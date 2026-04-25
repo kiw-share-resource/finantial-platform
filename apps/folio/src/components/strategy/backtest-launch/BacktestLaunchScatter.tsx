@@ -3,7 +3,7 @@
 import ReactECharts from "echarts-for-react";
 import { useState } from "react";
 
-export interface BacktestGroupScatterRun {
+export interface BacktestLaunchScatterRun {
   params: Record<string, number>;
   sharpe: number | null;
   final_equity: string | null;
@@ -11,15 +11,15 @@ export interface BacktestGroupScatterRun {
   trade_count: number | null;
 }
 
-export interface BacktestGroupScatterProps {
+export interface BacktestLaunchScatterProps {
   axisNames: string[];
-  runs: BacktestGroupScatterRun[];
+  runs: BacktestLaunchScatterRun[];
 }
 
 const METRICS = ["sharpe", "final_equity", "profit_factor", "trade_count"] as const;
 type Metric = typeof METRICS[number];
 
-function extractMetric(r: BacktestGroupScatterRun, m: Metric): number | null {
+function extractMetric(r: BacktestLaunchScatterRun, m: Metric): number | null {
   if (m === "sharpe") return r.sharpe;
   if (m === "final_equity") return r.final_equity ? parseFloat(r.final_equity) : null;
   if (m === "profit_factor") return r.profit_factor;
@@ -27,7 +27,7 @@ function extractMetric(r: BacktestGroupScatterRun, m: Metric): number | null {
   return null;
 }
 
-export function BacktestGroupScatter({ axisNames, runs }: BacktestGroupScatterProps) {
+export function BacktestLaunchScatter({ axisNames, runs }: BacktestLaunchScatterProps) {
   const [xAxis, setXAxis] = useState<string>(axisNames[0] ?? "");
   const [yMetric, setYMetric] = useState<Metric>("sharpe");
   const [color, setColor] = useState<string>("(none)");

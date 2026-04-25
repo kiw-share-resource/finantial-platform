@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-export interface BacktestGroupListItem {
+export interface BacktestLaunchListItem {
   id: string;
   label: string | null;
   symbol: string;
@@ -19,24 +19,24 @@ export interface BacktestGroupListItem {
   mode: 'single' | 'set';
 }
 
-export interface BacktestGroupHistoryListProps {
-  sweeps: BacktestGroupListItem[];
+export interface BacktestLaunchHistoryListProps {
+  sweeps: BacktestLaunchListItem[];
   strategyId: string;
 }
 
-export function BacktestGroupHistoryList({ sweeps, strategyId }: BacktestGroupHistoryListProps) {
+export function BacktestLaunchHistoryList({ sweeps, strategyId }: BacktestLaunchHistoryListProps) {
   if (sweeps.length === 0) {
     return <p style={{ color: "var(--text-muted)", fontSize: 13 }}>No sweeps yet. Launch your first one below.</p>;
   }
 
-  const byParent = new Map<string | null, BacktestGroupListItem[]>();
+  const byParent = new Map<string | null, BacktestLaunchListItem[]>();
   for (const s of sweeps) {
     const key = s.parent_group_id;
     if (!byParent.has(key)) byParent.set(key, []);
     byParent.get(key)!.push(s);
   }
 
-  const rows: Array<{ s: BacktestGroupListItem; depth: number }> = [];
+  const rows: Array<{ s: BacktestLaunchListItem; depth: number }> = [];
   function visit(parentId: string | null, depth: number) {
     const children = byParent.get(parentId) ?? [];
     for (const child of children) {

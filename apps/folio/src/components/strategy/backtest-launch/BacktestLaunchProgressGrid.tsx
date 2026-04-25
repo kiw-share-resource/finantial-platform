@@ -2,14 +2,14 @@
 
 import { Fragment } from "react";
 
-export interface BacktestGroupProgressRow {
+export interface BacktestLaunchProgressRow {
   params: Record<string, number>;
   status: string;
 }
 
-export interface BacktestGroupProgressGridProps {
+export interface BacktestLaunchProgressGridProps {
   axes: Record<string, number[]>;
-  rows: BacktestGroupProgressRow[];
+  rows: BacktestLaunchProgressRow[];
 }
 
 function glyph(status: string): string {
@@ -26,7 +26,7 @@ function color(status: string): string {
   return "var(--text-muted)";
 }
 
-export function BacktestGroupProgressGrid({ axes, rows }: BacktestGroupProgressGridProps) {
+export function BacktestLaunchProgressGrid({ axes, rows }: BacktestLaunchProgressGridProps) {
   const axisNames = Object.keys(axes);
   const byParams = new Map(rows.map((r) => [JSON.stringify(r.params), r.status]));
 

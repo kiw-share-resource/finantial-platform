@@ -7,7 +7,7 @@ import { DatasetPicker, type DatasetPickerValue } from "@/components/strategy/ba
 
 const MAX_CELLS = 64;
 
-export interface BacktestGroupFormValues {
+export interface BacktestLaunchFormValues {
   symbol: string;
   start: string;        // ISO
   end: string;          // ISO
@@ -18,23 +18,26 @@ export interface BacktestGroupFormValues {
   datasetId?: string;
 }
 
-export interface BacktestGroupFormProps {
-  onSubmit: (v: BacktestGroupFormValues) => void;
+export interface BacktestLaunchFormProps {
+  onSubmit: (v: BacktestLaunchFormValues) => void;
   pending?: boolean;
+  locked?: { strategy?: string; symbol?: string; datasetLabel?: string };
 }
 
 type Mode = "single" | "set";
 
-export function BacktestGroupForm({ onSubmit, pending = false }: BacktestGroupFormProps) {
+export function BacktestLaunchForm({ onSubmit, pending = false, locked }: BacktestLaunchFormProps) {
   const [mode, setMode] = useState<Mode>("single");
-  const [strategy, setStrategy] = useState("divergence_v1");
+  const [strategy, setStrategy] = useState(locked?.strategy ?? "divergence_v1");
   const [capital, setCapital] = useState("10000");
   const [picker, setPicker] = useState<DatasetPickerValue>({
     kind: "custom",
-    symbol: "BTCUSDT",
+    symbol: locked?.symbol ?? "BTCUSDT",
     start: "2025-04-25T00:00",
     end: "2026-04-23T23:59",
   });
+  const [lockedStart, setLockedStart] = useState("2025-04-25T00:00");
+  const [lockedEnd, setLockedEnd] = useState("2026-04-23T23:59");
 
   const params = BACKTEST_STRATEGIES[strategy] ?? [];
 
@@ -76,22 +79,41 @@ export function BacktestGroupForm({ onSubmit, pending = false }: BacktestGroupFo
   const canLaunch = validCount && !overCap && !hasErrors && !pending;
 
   function submit() {
-    onSubmit({
-      symbol: picker.symbol,
-      start: new Date(picker.start).toISOString(),
-      end: new Date(picker.end).toISOString(),
-      strategy,
-      starting_capital: capital,
-      axes,
-      mode,
-      datasetId: picker.datasetId,
-    });
+    if (locked?.symbol) {
+      onSubmit({
+        symbol: locked.symbol,
+        start: new Date(lockedStart).toISOString(),
+        end: new Date(lockedEnd).toISOString(),
+        strategy,
+        starting_capital: capital,
+        axes,
+        mode,
+      });
+    } else {
+      onSubmit({
+        symbol: picker.symbol,
+        start: new Date(picker.start).toISOString(),
+        end: new Date(picker.end).toISOString(),
+        strategy,
+        starting_capital: capital,
+        axes,
+        mode,
+        datasetId: picker.datasetId,
+      });
+    }
   }
 
   const inputStyle: React.CSSProperties = {
     padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 4,
     background: "var(--card)", color: "var(--text)", fontSize: 13,
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  };
+
+  const readonlyStyle: React.CSSProperties = {
+    ...inputStyle,
+    background: "var(--section-bg)",
+    color: "var(--text-subtle)",
+    cursor: "not-allowed",
   };
 
   return (
@@ -116,13 +138,28 @@ export function BacktestGroupForm({ onSubmit, pending = false }: BacktestGroupFo
         ))}
       </div>
 
-      <DatasetPicker value={picker} onChange={setPicker} />
+      {locked?.symbol ? (
+        <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 10, alignItems: "center", marginBottom: 10 }}>
+          <label className="label">Symbol</label>
+          <input style={readonlyStyle} value={locked.symbol} readOnly />
+          <label className="label">Start</label>
+          <input style={inputStyle} value={lockedStart} onChange={(e) => setLockedStart(e.target.value)} />
+          <label className="label">End</label>
+          <input style={inputStyle} value={lockedEnd} onChange={(e) => setLockedEnd(e.target.value)} />
+        </div>
+      ) : (
+        <DatasetPicker value={picker} onChange={setPicker} />
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 10, alignItems: "center", marginTop: 10 }}>
         <label className="label">Strategy</label>
-        <select style={inputStyle} value={strategy} onChange={(e) => setStrategy(e.target.value)}>
-          {Object.keys(BACKTEST_STRATEGIES).map((k) => (<option key={k} value={k}>{k}</option>))}
-        </select>
+        {locked?.strategy ? (
+          <input style={readonlyStyle} value={locked.strategy} readOnly />
+        ) : (
+          <select style={inputStyle} value={strategy} onChange={(e) => setStrategy(e.target.value)}>
+            {Object.keys(BACKTEST_STRATEGIES).map((k) => (<option key={k} value={k}>{k}</option>))}
+          </select>
+        )}
         <label className="label">Capital ($)</label>
         <input style={inputStyle} value={capital} onChange={(e) => setCapital(e.target.value)} />
       </div>

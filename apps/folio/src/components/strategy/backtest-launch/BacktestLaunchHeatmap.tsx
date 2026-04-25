@@ -3,28 +3,28 @@
 import ReactECharts from "echarts-for-react";
 import { useState } from "react";
 
-export interface BacktestGroupHeatmapRun {
+export interface BacktestLaunchHeatmapRun {
   params: Record<string, number>;
   sharpe: number | null;
   final_equity: string | null;
   profit_factor: number | null;
 }
 
-export interface BacktestGroupHeatmapProps {
+export interface BacktestLaunchHeatmapProps {
   axes: Record<string, number[]>;
-  runs: BacktestGroupHeatmapRun[];
+  runs: BacktestLaunchHeatmapRun[];
 }
 
 type Metric = "sharpe" | "final_equity" | "profit_factor";
 
-function extract(r: BacktestGroupHeatmapRun, m: Metric): number | null {
+function extract(r: BacktestLaunchHeatmapRun, m: Metric): number | null {
   if (m === "sharpe") return r.sharpe;
   if (m === "final_equity") return r.final_equity ? parseFloat(r.final_equity) : null;
   if (m === "profit_factor") return r.profit_factor;
   return null;
 }
 
-export function BacktestGroupHeatmap({ axes, runs }: BacktestGroupHeatmapProps) {
+export function BacktestLaunchHeatmap({ axes, runs }: BacktestLaunchHeatmapProps) {
   const [metric, setMetric] = useState<Metric>("sharpe");
   const axisNames = Object.keys(axes);
   if (axisNames.length !== 2) {
