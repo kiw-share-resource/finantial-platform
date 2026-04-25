@@ -41,8 +41,8 @@ interface BacktestDetail {
   equity: EquityPoint[]
 }
 
-export default function BacktestDetailPage(props: { params: Promise<{ id: string }> }) {
-  const { id } = use(props.params)
+export default function BacktestDetailPage(props: { params: Promise<{ strategyId: string; groupId: string; runId: string }> }) {
+  const { strategyId, groupId, runId } = use(props.params)
   const router = useRouter()
   const [run, setRun] = useState<BacktestDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -51,7 +51,7 @@ export default function BacktestDetailPage(props: { params: Promise<{ id: string
     let cancelled = false
     ;(async () => {
       try {
-        const r = await fetch(`/api/strategy/backtest/${id}`)
+        const r = await fetch(`/api/strategy/backtest/${runId}`)
         if (!r.ok) {
           if (!cancelled) setError(r.status === 401 ? 'Please sign in again.' : `Load failed (${r.status}).`)
           return
@@ -63,7 +63,7 @@ export default function BacktestDetailPage(props: { params: Promise<{ id: string
       }
     })()
     return () => { cancelled = true }
-  }, [id])
+  }, [runId])
 
   const stats: BacktestStatsValues | null = useMemo(() => {
     if (!run || run.status !== 'done' || run.final_equity === null) return null
@@ -151,10 +151,10 @@ export default function BacktestDetailPage(props: { params: Promise<{ id: string
   return (
     <section style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 24px 48px', color: 'var(--text)' }}>
       <nav style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-        <Link href="/strategy/order-flow/backtest" style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← backtest</Link>
+        <Link href={`/strategy/${strategyId}/backtest/${groupId}`} style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← group</Link>
       </nav>
       <header style={{ padding: '20px 0 24px', borderBottom: '1px solid var(--border)', marginBottom: 24 }}>
-        <div className="label">Strategy · Backtest · {id.slice(0, 8)}</div>
+        <div className="label">Strategy · Backtest · {runId.slice(0, 8)}</div>
         <h1 style={{ fontSize: 28, fontWeight: 300, letterSpacing: '-0.02em', margin: '8px 0 0' }}>
           {run ? `${run.symbol} · ${run.start.slice(0, 16).replace('T', ' ')} → ${run.end.slice(0, 16).replace('T', ' ')}` : 'Loading…'}
         </h1>
