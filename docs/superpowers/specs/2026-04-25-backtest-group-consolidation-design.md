@@ -110,7 +110,22 @@ In Single mode, each param has one numeric input; the form sends `axes = { param
 
 In Set mode, each param has a single text input accepting comma- or space-separated numbers. A live preview next to the input shows `N values [...]` with the parsed list; invalid input shows an inline "parse error" message and disables Launch. Count=1 on an axis means that axis is pinned (equivalent to the Single-mode value, written `[30]`). When **every** axis has count=1 in Set mode, the form silently records `mode="single"` on submit — the toggle is a UI convenience, the real mode is derived from `axes` at submit time.
 
-Parsing rules: split on whitespace and commas, trim, parse each token as a finite number, deduplicate, sort ascending. Cap at 8 values per axis (server also enforces). Non-numeric tokens fail the parse with a user-visible error.
+Parsing rules: the axis input is a small forgiving DSL. The parser tries these forms in order; first match wins.
+
+| Input | Parsed | Notes |
+|---|---|---|
+| `5, 10, 15` | `[5, 10, 15]` | comma-separated literal |
+| `5 10 15` | `[5, 10, 15]` | whitespace-separated literal |
+| `  5,10 , 15 ` | `[5, 10, 15]` | extra spaces tolerated |
+| `5 step 5 count 3` | `[5, 10, 15]` | labeled linear shorthand |
+| `5 step 5 3` | `[5, 10, 15]` | shorthand: trailing numeric = count |
+| `5..15 step 5` | `[5, 10, 15]` | range syntax (inclusive) |
+| `5..15` | `[5, 6, 7, ..., 15]` | implicit step 1 — capped/rejected if it would exceed 8 values |
+| `5 x 3 count 5` | `[5, 15, 45, 135, 405]` | geometric shorthand (start × factor^i) |
+
+After parsing, the list is always **deduplicated and sorted ascending**, then capped at 8 values. Invalid input (non-numeric leftovers, unknown keywords, step=0 on linear, factor=1 on geometric) fails with a user-visible error and disables Launch. The server re-parses and re-validates defensively — clients cannot bypass caps by sending a raw 20-value array.
+
+Keywords `step`, `count`, `x` (or `×`), and `..` are all case-insensitive.
 
 ### History list
 
@@ -182,7 +197,14 @@ Rollback policy: migration is one-way. If it fails mid-run, we have a dev databa
 
 - **Prisma migration smoke** — run migration against a dev DB seeded with a mix of legacy single runs (`sweepId=NULL`) and sweep children (`sweepId` set), confirm all rows end up with a valid `groupId` and single-run parents are created correctly.
 - **Unit test: `axesFromParams`** — given `{ divergence_lookback: 8, max_holding_bars: 30 }` returns `{ divergence_lookback: [8], max_holding_bars: [30] }`. Used by migration backfill and by Single-mode form submit. Three cases: normal, missing-param, empty-params.
-- **Unit test: `parseAxisValues`** — parses `"5, 10, 15"`, `"5 10 15"`, `"  5,10 , 15 "` to `[5, 10, 15]`; rejects non-numeric tokens; caps at 8 values; deduplicates and sorts. At least 5 cases covering happy path + each edge.
+- **Unit test: `parseAxisValues`** — covers each DSL form:
+  - Literal: `"5, 10, 15"`, `"5 10 15"`, `"  5,10 , 15 "` → `[5, 10, 15]`.
+  - Linear shorthand: `"5 step 5 count 3"` and `"5 step 5 3"` → `[5, 10, 15]`.
+  - Range: `"5..15 step 5"` → `[5, 10, 15]`; `"5..8"` (implicit step 1) → `[5, 6, 7, 8]`.
+  - Geometric: `"5 x 3 count 5"` → `[5, 15, 45, 135, 405]`.
+  - Dedup + sort: `"10, 5, 10"` → `[5, 10]`.
+  - Cap: `"1..100"` (implicit step 1 = 100 values) rejects or truncates to 8 with a warning.
+  - Invalid: `"abc"`, `"5 step foo"`, `"5 step 0 count 3"` all fail.
 - **Existing tests** — `sweep-runner.test.ts` renames to `backtest-runner.test.ts`; `build-sweep-suggestion.test.ts` stays; `build-verdict.test.ts` stays. All continue passing with the API-rename changes.
 - **E2E browser walkthrough**: submit Single → see verdict card + 1-row table; refine the Single into a Set (re-run with suggestion becomes "launch a Set sweep" — covered by the existing refine path with count>1 values).
 
