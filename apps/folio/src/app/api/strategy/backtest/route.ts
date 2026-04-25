@@ -13,7 +13,7 @@ interface ExecuteRequestBody {
   strategy: string;
   starting_capital: string;
   params?: Record<string, unknown>;
-  groupId?: string;
+  launchId?: string;
 }
 
 interface ExecuteResponseBody {
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       startingCapital: body.starting_capital,
       status: "running",
       params: body.params !== undefined ? (body.params as Prisma.InputJsonValue) : undefined,
-      groupId: body.groupId ?? (body as { sweepId?: string }).sweepId ?? null,  // accept both during the transition
+      launchId: body.launchId ?? (body as { groupId?: string }).groupId ?? null,  // accept both for one cycle
     },
   });
 
