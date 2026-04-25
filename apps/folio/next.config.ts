@@ -9,12 +9,14 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname, "../.."),
   },
   async rewrites() {
-    return [
-      {
-        source: "/api/strategy/:path*",
-        destination: `${STRATEGY_API_URL}/:path*`,
-      },
-    ];
+    return {
+      fallback: [
+        {
+          source: "/api/strategy/:path*",
+          destination: `${STRATEGY_API_URL}/:path*`,
+        },
+      ],
+    };
   },
   async redirects() {
     return [
