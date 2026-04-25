@@ -60,3 +60,90 @@ export async function GET(
     },
   });
 }
+
+interface PutBody {
+  label?: string;
+  description?: string | null;
+  symbol?: string;
+  start?: string;
+  end?: string;
+}
+
+async function validateSymbol(symbol: string): Promise<boolean> {
+  const url = process.env.STRATEGY_API_URL ?? "http://localhost:8001";
+  try {
+    const r = await fetch(`${url}/api/symbols`, { cache: "no-store" });
+    if (!r.ok) return true;
+    const body = (await r.json()) as Array<{ symbol: string }>;
+    return body.some((s) => s.symbol.toUpperCase() === symbol.toUpperCase());
+  } catch {
+    return true;
+  }
+}
+
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+
+  const existing = await db.dataset.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
+  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const body = (await req.json()) as PutBody;
+  const data: Record<string, unknown> = {};
+
+  if (body.label !== undefined) {
+    if (body.label.trim().length === 0 || body.label.length > 100) {
+      return NextResponse.json({ error: "label must be 1..100 chars" }, { status: 400 });
+    }
+    data.label = body.label.trim();
+  }
+  if (body.description !== undefined) {
+    data.description = body.description?.trim() || null;
+  }
+  if (body.symbol !== undefined) {
+    if (!(await validateSymbol(body.symbol))) {
+      return NextResponse.json({ error: `unknown symbol ${body.symbol}` }, { status: 400 });
+    }
+    data.symbol = body.symbol.toUpperCase();
+  }
+  if (body.start !== undefined) {
+    const s = new Date(body.start);
+    if (Number.isNaN(s.getTime())) return NextResponse.json({ error: "invalid start" }, { status: 400 });
+    data.startTime = s;
+  }
+  if (body.end !== undefined) {
+    const e = new Date(body.end);
+    if (Number.isNaN(e.getTime())) return NextResponse.json({ error: "invalid end" }, { status: 400 });
+    data.endTime = e;
+  }
+
+  if (body.symbol !== undefined || body.start !== undefined || body.end !== undefined) {
+    data.verifiedAt = null;
+    data.totalDays = null;
+    data.presentDays = null;
+    data.fullyVerifiedDays = null;
+    data.gapCount = null;
+  }
+
+  const updated = await db.dataset.update({ where: { id }, data });
+  return NextResponse.json({ id: updated.id });
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+): Promise<NextResponse> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+
+  const existing = await db.dataset.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
+  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  await db.dataset.delete({ where: { id } });
+  return NextResponse.json({ success: true });
+}
