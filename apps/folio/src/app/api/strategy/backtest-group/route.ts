@@ -13,7 +13,7 @@ interface CreateBody {
   starting_capital: string;
   axes: Record<string, number[]>;
   label?: string;
-  parentSweepId?: string;
+  parentGroupId?: string;
   rationale?: string;
 }
 
@@ -34,7 +34,7 @@ export async function GET(): Promise<NextResponse> {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const sweeps = await db.backtestSweep.findMany({
+  const sweeps = await db.backtestGroup.findMany({
     where: { userId: session.user.id },
     orderBy: { createdAt: "desc" },
     take: 100,
@@ -46,23 +46,25 @@ export async function GET(): Promise<NextResponse> {
   });
 
   return NextResponse.json(
-    sweeps.map((s) => {
-      const sharpes = s.runs.map((r) => r.sharpe).filter((v): v is number => typeof v === "number");
-      const finals = s.runs
+    sweeps.map((g) => {
+      const sharpes = g.runs.map((r) => r.sharpe).filter((v): v is number => typeof v === "number");
+      const finals = g.runs
         .map((r) => (r.finalEquity ? parseFloat(r.finalEquity.toString()) : null))
         .filter((v): v is number => typeof v === "number");
       return {
-        id: s.id,
-        label: s.label,
-        symbol: s.symbol,
-        start: s.startTime.toISOString(),
-        end: s.endTime.toISOString(),
-        strategy: s.strategyKey,
-        status: s.status,
-        completed_count: s.completedCount,
-        total_count: s.totalCount,
-        parent_sweep_id: s.parentSweepId,
-        created_at: s.createdAt.toISOString(),
+        id: g.id,
+        label: g.label,
+        symbol: g.symbol,
+        start: g.startTime.toISOString(),
+        end: g.endTime.toISOString(),
+        strategy: g.strategyKey,
+        status: g.status,
+        mode: g.mode,
+        dataset_id: g.datasetId,
+        completed_count: g.completedCount,
+        total_count: g.totalCount,
+        parent_group_id: g.parentGroupId,
+        created_at: g.createdAt.toISOString(),
         best_sharpe: sharpes.length ? Math.max(...sharpes) : null,
         best_final_equity: finals.length ? Math.max(...finals) : null,
       };
@@ -98,7 +100,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: `total cells ${cells.length} exceeds cap ${MAX_CELLS}` }, { status: 400 });
   }
 
-  const sweep = await db.backtestSweep.create({
+  // Mode invariant: single ⇔ every axis count=1; coerce 'set' to 'single' if it qualifies.
+  const allAxesSingleValued = axisNames.every((n) => body.axes[n].length === 1);
+  let mode: "single" | "set" = (body as unknown as { mode?: "single" | "set" }).mode ?? "set";
+  if (mode === "single" && !allAxesSingleValued) {
+    return NextResponse.json({ error: "single mode requires every axis count=1" }, { status: 400 });
+  }
+  if (mode === "set" && allAxesSingleValued) mode = "single";
+
+  const sweep = await db.backtestGroup.create({
     data: {
       userId: session.user.id,
       label: body.label ?? null,
@@ -111,8 +121,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       status: "queued",
       completedCount: 0,
       totalCount: cells.length,
-      parentSweepId: body.parentSweepId ?? null,
+      parentGroupId: body.parentGroupId ?? null,
       rationale: body.rationale ?? null,
+      mode,
+      datasetId: (body as unknown as { datasetId?: string }).datasetId ?? null,
     },
   });
 
