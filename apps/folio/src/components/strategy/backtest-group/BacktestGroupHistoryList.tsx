@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-export interface SweepListItem {
+export interface BacktestGroupListItem {
   id: string;
   label: string | null;
   symbol: string;
@@ -12,30 +12,31 @@ export interface SweepListItem {
   status: string;
   completed_count: number;
   total_count: number;
-  parent_sweep_id: string | null;
+  parent_group_id: string | null;
   created_at: string;
   best_sharpe: number | null;
   best_final_equity: number | null;
+  mode: 'single' | 'set';
 }
 
-export interface SweepHistoryListProps {
-  sweeps: SweepListItem[];
+export interface BacktestGroupHistoryListProps {
+  sweeps: BacktestGroupListItem[];
   strategyId: string;
 }
 
-export function SweepHistoryList({ sweeps, strategyId }: SweepHistoryListProps) {
+export function BacktestGroupHistoryList({ sweeps, strategyId }: BacktestGroupHistoryListProps) {
   if (sweeps.length === 0) {
     return <p style={{ color: "var(--text-muted)", fontSize: 13 }}>No sweeps yet. Launch your first one below.</p>;
   }
 
-  const byParent = new Map<string | null, SweepListItem[]>();
+  const byParent = new Map<string | null, BacktestGroupListItem[]>();
   for (const s of sweeps) {
-    const key = s.parent_sweep_id;
+    const key = s.parent_group_id;
     if (!byParent.has(key)) byParent.set(key, []);
     byParent.get(key)!.push(s);
   }
 
-  const rows: Array<{ s: SweepListItem; depth: number }> = [];
+  const rows: Array<{ s: BacktestGroupListItem; depth: number }> = [];
   function visit(parentId: string | null, depth: number) {
     const children = byParent.get(parentId) ?? [];
     for (const child of children) {
@@ -45,7 +46,7 @@ export function SweepHistoryList({ sweeps, strategyId }: SweepHistoryListProps) 
   }
   visit(null, 0);
   for (const s of sweeps) {
-    if (s.parent_sweep_id && !sweeps.some((x) => x.id === s.parent_sweep_id) && !rows.some((r) => r.s.id === s.id)) {
+    if (s.parent_group_id && !sweeps.some((x) => x.id === s.parent_group_id) && !rows.some((r) => r.s.id === s.id)) {
       rows.push({ s, depth: 0 });
     }
   }
@@ -55,7 +56,7 @@ export function SweepHistoryList({ sweeps, strategyId }: SweepHistoryListProps) 
       {rows.map(({ s, depth }) => (
         <li key={s.id}>
           <Link
-            href={`/strategy/${strategyId}/sweep/${s.id}`}
+            href={`/backtest/${s.id}`}
             style={{
               display: "grid",
               gridTemplateColumns: "100px 1fr 80px 90px 100px 90px",
@@ -74,6 +75,13 @@ export function SweepHistoryList({ sweeps, strategyId }: SweepHistoryListProps) 
             }}
           >
             <span>{s.symbol}</span>
+            <span style={{
+              fontSize: 10, textTransform: "uppercase", letterSpacing: ".08em",
+              padding: "2px 6px", border: "1px solid var(--border)", borderRadius: 9999,
+              color: "var(--text-subtle)", background: "var(--section-bg)",
+            }}>
+              {s.mode}
+            </span>
             <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
               {s.label ? s.label + " · " : ""}{s.start.slice(0, 10)} → {s.end.slice(0, 10)}
             </span>
