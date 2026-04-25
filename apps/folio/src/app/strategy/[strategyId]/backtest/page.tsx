@@ -1,118 +1,64 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { BacktestForm, type BacktestFormValues } from "@/components/strategy/BacktestForm";
+import { BacktestGroupForm, type BacktestGroupFormValues } from "@/components/strategy/backtest-group/BacktestGroupForm";
+import { BacktestGroupHistoryList, type BacktestGroupListItem } from "@/components/strategy/backtest-group/BacktestGroupHistoryList";
+import { runBacktestGroup, type SweepCell } from "@/lib/backtest-runner";
 
-interface BacktestRunSummary {
-  id: string;
-  symbol: string;
-  start: string;
-  end: string;
-  status: string;
-  final_equity: string | null;
-  sharpe: number | null;
-  created_at: string;
-}
-
-export default function BacktestIndexPage() {
+export default function BacktestIndexPage(props: { params: Promise<{ strategyId: string }> }) {
+  const { strategyId } = use(props.params);
   const router = useRouter();
-  const [runs, setRuns] = useState<BacktestRunSummary[] | null>(null);
+  const [sweeps, setSweeps] = useState<BacktestGroupListItem[] | null>(null);
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    fetch("/api/strategy/backtest")
-      .then((r) => r.json())
-      .then(setRuns)
-      .catch(() => setRuns([]));
+    fetch("/api/strategy/backtest-group")
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setSweeps)
+      .catch(() => setSweeps([]));
   }, []);
 
-  const submit = async (v: BacktestFormValues) => {
+  async function submit(v: BacktestGroupFormValues) {
     setPending(true);
-    const r = await fetch("/api/strategy/backtest", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        symbol: v.symbol,
-        start: new Date(v.start).toISOString(),
-        end: new Date(v.end).toISOString(),
-        strategy: v.strategy,
-        starting_capital: v.starting_capital,
-        params: v.params,
-      }),
-    });
-    const body = await r.json();
-    setPending(false);
-    if (r.ok && body.id) router.push(`/strategy/order-flow/backtest/${body.id}`);
-  };
+    try {
+      const r = await fetch("/api/strategy/backtest-group", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(v),
+      });
+      if (!r.ok) { setPending(false); return; }
+      const body = (await r.json()) as { id: string; runs: SweepCell[] };
+      router.push(`/strategy/${strategyId}/backtest/${body.id}`);
+      void runBacktestGroup(body.id, body.runs, {
+        symbol: v.symbol, start: v.start, end: v.end, strategy: v.strategy, starting_capital: v.starting_capital,
+      }, () => {});
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <section style={{ maxWidth: 900, margin: "0 auto", padding: "28px 24px 48px", color: "var(--text)" }}>
-      <nav style={{ display: "flex", justifyContent: "space-between", padding: "8px 0" }}>
-        <Link href="/strategy" style={{ fontSize: 12, color: "var(--text-muted)", textDecoration: "none" }}>
-          ← strategy
-        </Link>
-      </nav>
+    <section style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 24px 48px", color: "var(--text)" }}>
       <header style={{ padding: "20px 0 24px", borderBottom: "1px solid var(--border)", marginBottom: 24 }}>
-        <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.12em", color: "var(--text-muted)", fontWeight: 500, marginBottom: 10 }}>
-          Strategy · Backtest
-        </div>
-        <h1 style={{ fontSize: 32, fontWeight: 300, letterSpacing: "-0.02em", margin: 0 }}>
-          Backtest
-        </h1>
+        <div className="label">Strategy · Backtests</div>
+        <h1 style={{ fontSize: 28, fontWeight: 300, letterSpacing: "-0.02em", margin: "8px 0 0" }}>Backtest groups</h1>
         <p style={{ fontSize: 13, lineHeight: 1.7, color: "var(--text-subtle)", margin: "10px 0 0" }}>
-          Replay a built-in strategy over a date range.
+          Single runs and N-axis grids. Launch one, drill into a run, refine into a follow-up.
         </p>
       </header>
 
-      <BacktestForm onSubmit={submit} pending={pending} />
-
-      <h2 style={{ fontSize: 14, fontWeight: 500, margin: "28px 0 12px", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.12em" }}>
-        Recent runs
-      </h2>
-      {runs === null ? (
+      <h2 className="label" style={{ margin: "0 0 12px" }}>Past groups</h2>
+      {sweeps === null ? (
         <div style={{ color: "var(--text-muted)" }}>Loading…</div>
-      ) : runs.length === 0 ? (
-        <div style={{ color: "var(--text-muted)" }}>No runs yet.</div>
       ) : (
-        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-          {runs.map((r) => (
-            <li key={r.id}>
-              <Link
-                href={`/strategy/order-flow/backtest/${r.id}`}
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "100px 1fr 80px 120px 120px",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "10px 14px",
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 4,
-                  color: "var(--text)",
-                  fontSize: 13,
-                  textDecoration: "none",
-                  fontVariantNumeric: "tabular-nums",
-                }}
-              >
-                <span>{r.symbol}</span>
-                <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>
-                  {r.start.slice(0, 16).replace("T", " ")} → {r.end.slice(0, 16).replace("T", " ")}
-                </span>
-                <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", color: r.status === "done" ? "var(--positive)" : r.status === "error" ? "var(--negative)" : "var(--text-muted)" }}>
-                  {r.status}
-                </span>
-                <span>{r.final_equity ?? "—"}</span>
-                <span style={{ color: "var(--text-subtle)", fontSize: 11 }}>
-                  Sharpe {r.sharpe?.toFixed(2) ?? "—"}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <BacktestGroupHistoryList sweeps={sweeps} strategyId={strategyId} />
       )}
+
+      <div style={{ marginTop: 32 }}>
+        <BacktestGroupForm onSubmit={submit} pending={pending} />
+      </div>
     </section>
   );
 }
