@@ -1,4 +1,4 @@
-export interface SweepableParam {
+export interface BacktestableParam {
   key: string;
   label: string;
   defaultValues: number[];
@@ -7,7 +7,7 @@ export interface SweepableParam {
   description?: string;
 }
 
-export const SWEEP_STRATEGIES: Record<string, SweepableParam[]> = {
+export const BACKTEST_STRATEGIES: Record<string, BacktestableParam[]> = {
   divergence_v1: [
     {
       key: "divergence_lookback",
