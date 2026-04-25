@@ -32,9 +32,9 @@ export async function POST(
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
 
-  const parent = await db.backtestSweep.findFirst({
+  const parent = await db.backtestGroup.findFirst({
     where: { id, userId: session.user.id },
-    select: { symbol: true, startTime: true, endTime: true, strategyKey: true, startingCapital: true },
+    select: { symbol: true, startTime: true, endTime: true, strategyKey: true, startingCapital: true, datasetId: true },
   });
   if (!parent) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -44,7 +44,7 @@ export async function POST(
     return NextResponse.json({ error: `cells must be 1..${MAX_CELLS}` }, { status: 400 });
   }
 
-  const child = await db.backtestSweep.create({
+  const child = await db.backtestGroup.create({
     data: {
       userId: session.user.id,
       label: body.label ?? null,
@@ -57,8 +57,10 @@ export async function POST(
       status: "queued",
       completedCount: 0,
       totalCount: cells.length,
-      parentSweepId: id,
+      parentGroupId: id,
       rationale: body.rationale,
+      mode: "set",
+      datasetId: parent.datasetId ?? null,
     },
   });
 
