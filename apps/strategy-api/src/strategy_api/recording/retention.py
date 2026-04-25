@@ -56,10 +56,14 @@ class RetentionJob:
         self,
         symbols_and_buckets: dict[str, Decimal],
         backend: StorageBackend,
-        retain_trade_days: int = 7,
+        retain_trade_days: int | None = None,
         run_at_hour_utc: int = 0,
         run_at_minute_utc: int = 5,
     ) -> None:
+        # retain_trade_days = None disables the sweep entirely (live + bulk
+        # data are kept forever). Set to an int to enable a sliding-window
+        # prune of LIVE-RECORDER chunks only — bulk-ingest parquets
+        # (00_binance_vision.parquet, *bulk*.parquet) are always preserved.
         self._symbols = symbols_and_buckets
         self._backend = backend
         self._retain_days = retain_trade_days
@@ -150,10 +154,14 @@ class RetentionJob:
         return warnings
 
     async def _sweep_old_trades(self, now: datetime) -> None:
+        if self._retain_days is None:
+            return  # retention disabled — never prune
         cutoff = (now - timedelta(days=self._retain_days)).date()
         for sym in self._symbols:
             keys = await self._backend.list(f"folio-trades/{sym}/")
             for key in keys:
+                if _is_bulk_ingest_key(key):
+                    continue  # never prune admin-curated bulk imports
                 key_date = _key_date(key)
                 if key_date is not None and key_date < cutoff:
                     try:
@@ -163,12 +171,23 @@ class RetentionJob:
 
 
 def _key_date(key: str) -> date | None:
-    """Parse folio-trades/<SYM>/YYYY/MM/DD/HH.parquet → date."""
+    """Parse folio-trades/<SYM>/YYYY/MM/DD/<filename> → date."""
     parts = key.split("/")
     try:
         return date(int(parts[-4]), int(parts[-3]), int(parts[-2]))
     except (IndexError, ValueError):
         return None
+
+
+def _is_bulk_ingest_key(key: str) -> bool:
+    """Return True for admin-curated bulk-ingest files that must never be pruned.
+
+    The bulk-ingest script (`import_data/ingest.py`) writes
+    `<SYM>/YYYY/MM/DD/00_binance_vision.parquet`. Any future bulk source should
+    use a `*bulk*.parquet` suffix to be picked up by this guard automatically.
+    """
+    name = key.rsplit("/", 1)[-1]
+    return name == "00_binance_vision.parquet" or "bulk" in name.lower()
 
 
 def _serialize_candles(candles: list[FPCandle], bucket: Decimal) -> bytes:

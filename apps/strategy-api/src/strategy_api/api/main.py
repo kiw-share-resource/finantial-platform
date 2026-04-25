@@ -51,6 +51,23 @@ from strategy_api.recording.storage import LocalFsBackend
 logger = logging.getLogger(__name__)
 
 
+def _parse_retain_days(raw: str | None) -> int | None:
+    """Parse RETENTION_TRADE_DAYS env var.
+
+    Default (unset / empty / "none") = None = retention disabled. Bulk-ingest
+    parquets are always preserved regardless. Set a positive int to enable a
+    sliding-window prune of live-recorder chunks only.
+    """
+    if raw is None or raw.strip() == "" or raw.strip().lower() == "none":
+        return None
+    try:
+        n = int(raw)
+        return n if n > 0 else None
+    except ValueError:
+        logger.warning("RETENTION_TRADE_DAYS=%r invalid; treating as disabled", raw)
+        return None
+
+
 def build_adapter(
     env: Mapping[str, str],
     symbol: str = "BTCUSDT",
@@ -194,7 +211,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         retention_job = RetentionJob(
             symbols_and_buckets={sym: buckets[sym] for sym in symbols},
             backend=recorder.backend,
-            retain_trade_days=int(os.environ.get("RETENTION_TRADE_DAYS", "7")),
+            retain_trade_days=_parse_retain_days(os.environ.get("RETENTION_TRADE_DAYS")),
         )
         app.state.retention_job = retention_job
         retention_task = asyncio.create_task(retention_job.run_forever(), name="retention")
