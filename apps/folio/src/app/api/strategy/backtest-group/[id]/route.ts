@@ -11,7 +11,7 @@ export async function GET(
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
 
-  const sweep = await db.backtestSweep.findFirst({
+  const sweep = await db.backtestGroup.findFirst({
     where: { id, userId: session.user.id },
     include: {
       runs: {
@@ -48,6 +48,8 @@ export async function GET(
     starting_capital: sweep.startingCapital.toString(),
     axes: sweep.axes,
     status: sweep.status,
+    mode: sweep.mode,
+    dataset_id: sweep.datasetId,
     completed_count: sweep.completedCount,
     total_count: sweep.totalCount,
     parent: sweep.parent,
@@ -84,7 +86,7 @@ export async function PATCH(
   if (!session?.user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
 
-  const sweep = await db.backtestSweep.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
+  const sweep = await db.backtestGroup.findFirst({ where: { id, userId: session.user.id }, select: { id: true } });
   if (!sweep) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const body = (await req.json()) as PatchBody;
@@ -93,7 +95,7 @@ export async function PATCH(
   if (body.completedCount !== undefined) data.completedCount = body.completedCount;
   if (body.completedAt !== undefined) data.completedAt = body.completedAt ? new Date(body.completedAt) : null;
 
-  const updated = await db.backtestSweep.update({
+  const updated = await db.backtestGroup.update({
     where: { id },
     data,
     select: { id: true, status: true, completedCount: true, totalCount: true, completedAt: true },
