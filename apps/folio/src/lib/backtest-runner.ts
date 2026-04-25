@@ -1,4 +1,4 @@
-// apps/folio/src/lib/sweep-runner.ts
+// apps/folio/src/lib/backtest-runner.ts
 export type CellStatus = "pending" | "running" | "done" | "error";
 
 export interface SweepCell {
@@ -17,10 +17,10 @@ export interface SweepPayload {
 export type OnProgress = (index: number, status: CellStatus, runId?: string) => void;
 
 async function patchProgress(
-  sweepId: string,
+  groupId: string,
   body: { status?: string; completedCount?: number; completedAt?: string | null },
 ): Promise<void> {
-  await fetch(`/api/strategy/sweep/${sweepId}`, {
+  await fetch(`/api/strategy/backtest-group/${groupId}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -28,7 +28,7 @@ async function patchProgress(
 }
 
 async function runCell(
-  sweepId: string,
+  groupId: string,
   cell: SweepCell,
   payload: SweepPayload,
   onProgress: OnProgress,
@@ -38,7 +38,7 @@ async function runCell(
     const r = await fetch("/api/strategy/backtest", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...payload, params: cell.params, sweepId }),
+      body: JSON.stringify({ ...payload, params: cell.params, groupId }),
     });
     if (!r.ok) {
       onProgress(cell.index, "error");
@@ -53,8 +53,8 @@ async function runCell(
   }
 }
 
-export async function runSweep(
-  sweepId: string,
+export async function runBacktestGroup(
+  groupId: string,
   cells: SweepCell[],
   payload: SweepPayload,
   onProgress: OnProgress,
@@ -68,10 +68,10 @@ export async function runSweep(
     while (queue.length > 0) {
       const cell = queue.shift();
       if (!cell) break;
-      const result = await runCell(sweepId, cell, payload, onProgress);
+      const result = await runCell(groupId, cell, payload, onProgress);
       if (result === "done") {
         completed++;
-        await patchProgress(sweepId, { completedCount: completed });
+        await patchProgress(groupId, { completedCount: completed });
       } else {
         errored++;
       }
@@ -81,7 +81,7 @@ export async function runSweep(
   await Promise.all(Array.from({ length: Math.min(concurrency, cells.length) }, () => worker()));
 
   const finalStatus = completed === 0 && errored > 0 ? "error" : "done";
-  await patchProgress(sweepId, { status: finalStatus, completedAt: new Date().toISOString() });
+  await patchProgress(groupId, { status: finalStatus, completedAt: new Date().toISOString() });
 
   return { done: completed, error: errored };
 }
