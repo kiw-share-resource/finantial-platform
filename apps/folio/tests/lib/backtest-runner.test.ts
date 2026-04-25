@@ -1,6 +1,6 @@
 // apps/folio/tests/lib/backtest-runner.test.ts
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { runBacktestGroup, type SweepCell } from "@/lib/backtest-runner";
+import { runBacktestLaunch, type SweepCell } from "@/lib/backtest-runner";
 
 const PAYLOAD = {
   symbol: "BTCUSDT",
@@ -10,7 +10,7 @@ const PAYLOAD = {
   starting_capital: "10000",
 };
 
-describe("runBacktestGroup", () => {
+describe("runBacktestLaunch", () => {
   beforeEach(() => { vi.restoreAllMocks(); });
 
   it("completes all cells when concurrency=4 and 8 cells given", async () => {
@@ -25,11 +25,11 @@ describe("runBacktestGroup", () => {
     });
     const cells: SweepCell[] = Array.from({ length: 8 }, (_, i) => ({ index: i, params: { x: i } }));
     const progress: Array<[number, string]> = [];
-    await runBacktestGroup("sweep1", cells, PAYLOAD, (i, s) => progress.push([i, s]), 4);
+    await runBacktestLaunch("group1", "sweep1", cells, PAYLOAD, (i, s) => progress.push([i, s]), 4);
 
     expect(progress.filter(([, s]) => s === "done")).toHaveLength(8);
     expect(fetchCalls.filter((c) => c.includes("POST /api/strategy/backtest"))).toHaveLength(8);
-    expect(fetchCalls.filter((c) => c.includes("PATCH /api/strategy/backtest-group/sweep1"))).toHaveLength(9);
+    expect(fetchCalls.filter((c) => c.includes("PATCH /api/strategy/backtest-group/group1/launch/sweep1"))).toHaveLength(9);
     spy.mockRestore();
   });
 
@@ -45,7 +45,7 @@ describe("runBacktestGroup", () => {
     });
     const cells: SweepCell[] = Array.from({ length: 4 }, (_, i) => ({ index: i, params: { x: i } }));
     const progress: Array<[number, string]> = [];
-    await runBacktestGroup("s", cells, PAYLOAD, (i, s) => progress.push([i, s]), 2);
+    await runBacktestLaunch("group1", "s", cells, PAYLOAD, (i, s) => progress.push([i, s]), 2);
 
     const byCell = new Map(progress.map(([i, s]) => [i, s]));
     expect(byCell.get(0)).toBe("done");
@@ -68,7 +68,7 @@ describe("runBacktestGroup", () => {
       return new Response("", { status: 200 });
     });
     const cells: SweepCell[] = Array.from({ length: 12 }, (_, i) => ({ index: i, params: { x: i } }));
-    await runBacktestGroup("s", cells, PAYLOAD, () => {}, 3);
+    await runBacktestLaunch("group1", "s", cells, PAYLOAD, () => {}, 3);
     expect(peak).toBeLessThanOrEqual(3);
   });
 });
