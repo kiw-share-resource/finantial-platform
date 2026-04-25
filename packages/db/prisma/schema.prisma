@@ -22,7 +22,7 @@ model User {
   sessions       Session[]
   activityLogs   ActivityLog[]
   backtestRuns   BacktestRun[]
-  backtestSweeps BacktestSweep[]
+  backtestGroups BacktestGroup[]
   datasets       Dataset[]
 }
 
@@ -179,8 +179,8 @@ model BacktestRun {
   baselineReturn  Decimal?
   baselinePnl     Decimal?
   params          Json?
-  sweepId         String?
-  sweep           BacktestSweep? @relation(fields: [sweepId], references: [id], onDelete: SetNull)
+  groupId         String?
+  group           BacktestGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   createdAt       DateTime  @default(now())
   completedAt     DateTime?
@@ -190,7 +190,7 @@ model BacktestRun {
   equity  BacktestEquityPoint[]
 
   @@index([userId, createdAt])
-  @@index([sweepId])
+  @@index([groupId])
 }
 
 model BacktestTrade {
@@ -225,7 +225,7 @@ model BacktestEquityPoint {
   @@index([runId, barTime])
 }
 
-model BacktestSweep {
+model BacktestGroup {
   id              String    @id @default(cuid())
   userId          String
   label           String?
@@ -238,17 +238,22 @@ model BacktestSweep {
   status          String
   completedCount  Int       @default(0)
   totalCount      Int
-  parentSweepId   String?
+  parentGroupId   String?
   rationale       String?
+  mode            String
+  datasetId       String?
   createdAt       DateTime  @default(now())
   completedAt     DateTime?
 
-  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   runs            BacktestRun[]
-  parent          BacktestSweep?  @relation("SweepChain", fields: [parentSweepId], references: [id])
-  children        BacktestSweep[] @relation("SweepChain")
+  parent          BacktestGroup?   @relation("GroupChain", fields: [parentGroupId], references: [id])
+  children        BacktestGroup[]  @relation("GroupChain")
+  dataset         Dataset?         @relation(fields: [datasetId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+  @@index([parentGroupId])
+  @@index([datasetId])
 }
 
 model Dataset {
@@ -268,6 +273,7 @@ model Dataset {
   updatedAt         DateTime  @updatedAt
 
   user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  backtestGroups    BacktestGroup[]
 
   @@index([userId, createdAt])
   @@index([symbol, startTime])
