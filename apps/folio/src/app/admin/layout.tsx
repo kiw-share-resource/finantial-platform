@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Nav } from "@/components/ui/nav";
 
 const ADMIN_LINKS = [
+  { href: "/strategy", label: "Strategies" },
   { href: "/admin/datasets", label: "Datasets" },
 ];
 
