@@ -1,202 +1,180 @@
 "use client";
 
-import Link from "next/link";
-import { use, useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
-import { BacktestGroupProgressGrid, type BacktestGroupProgressRow } from "@/components/strategy/backtest-group/BacktestGroupProgressGrid";
-import { BacktestRunsTable } from "@/components/strategy/backtest-group/BacktestRunsTable";
-import { BacktestGroupHeatmap } from "@/components/strategy/backtest-group/BacktestGroupHeatmap";
-import { BacktestGroupScatter } from "@/components/strategy/backtest-group/BacktestGroupScatter";
-import { BacktestGroupRefineCard } from "@/components/strategy/backtest-group/BacktestGroupRefineCard";
-import { buildSweepSuggestion } from "@/lib/build-sweep-suggestion";
-import { VerdictCard } from "@/components/strategy/backtest/VerdictCard";
-import { buildVerdict, type VerdictParams } from "@/lib/build-verdict";
+import { GroupContextHeader } from "@/components/strategy/backtest-group/GroupContextHeader";
+import { BestSoFarStrip, type BestSoFarRun } from "@/components/strategy/backtest-group/BestSoFarStrip";
+import { AllRunsTable, type AllRunsRow } from "@/components/strategy/backtest-group/AllRunsTable";
+import { BacktestLaunchForm, type BacktestLaunchFormValues } from "@/components/strategy/backtest-launch/BacktestLaunchForm";
+import { runBacktestLaunch, type SweepCell } from "@/lib/backtest-runner";
 
-interface SweepRun {
+interface GroupDetail {
   id: string;
-  params: Record<string, number>;
-  status: string;
-  final_equity: string | null;
-  sharpe: number | null;
-  max_drawdown_pct: number | null;
-  win_rate: number | null;
-  profit_factor: number | null;
-  trade_count: number | null;
-}
-
-interface SweepDetail {
-  id: string;
-  label: string | null;
+  name: string;
+  description: string | null;
+  strategy_id: string;
+  dataset_id: string | null;
   symbol: string;
-  start: string;
-  end: string;
-  strategy: string;
-  starting_capital: string;
-  axes: Record<string, number[]>;
-  status: string;
-  mode: 'single' | 'set';
-  completed_count: number;
-  total_count: number;
-  parent: { id: string; label: string | null } | null;
-  children: Array<{ id: string; label: string | null; status: string }>;
-  rationale: string | null;
-  runs: SweepRun[];
+  launches: Array<{
+    id: string;
+    mode: "single" | "set";
+    status: string;
+    label: string | null;
+    total_count: number;
+    completed_count: number;
+    starting_capital: string;
+    start: string;
+    end: string;
+    axes: Record<string, number[]>;
+    parent_launch_id: string | null;
+    rationale: string | null;
+    created_at: string;
+  }>;
 }
 
-type Tab = "table" | "heatmap" | "scatter";
+type Tab = "launches" | "runs" | "charts";
 
-export default function BacktestGroupDetailPage(props: { params: Promise<{ strategyId: string; groupId: string }> }) {
+export default function GroupDetailPage(props: { params: Promise<{ strategyId: string; groupId: string }> }) {
   const { strategyId, groupId } = use(props.params);
   const router = useRouter();
-  const [sweep, setSweep] = useState<SweepDetail | null>(null);
-  const [tab, setTab] = useState<Tab>("table");
-  const [refining, setRefining] = useState(false);
-  const [refineError, setRefineError] = useState<string | null>(null);
-
-  const statusRef = useRef<string | null>(null);
-  useEffect(() => { statusRef.current = sweep?.status ?? null; }, [sweep?.status]);
+  const [group, setGroup] = useState<GroupDetail | null>(null);
+  const [tab, setTab] = useState<Tab>("launches");
+  const [launcherOpen, setLauncherOpen] = useState(false);
+  const [allRuns, setAllRuns] = useState<AllRunsRow[]>([]);
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      const r = await fetch(`/api/strategy/backtest-group/${groupId}`);
-      if (!r.ok || cancelled) return;
-      const body = (await r.json()) as SweepDetail;
-      if (!cancelled) setSweep(body);
-    }
-    load();
-    const t = setInterval(() => {
-      const s = statusRef.current;
-      if (s === "queued" || s === "running") load();
-    }, 2000);
-    return () => { cancelled = true; clearInterval(t); };
+    fetch(`/api/strategy/backtest-group/${groupId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setGroup)
+      .catch(() => setGroup(null));
   }, [groupId]);
 
-  const axisNames = useMemo(() => (sweep ? Object.keys(sweep.axes) : []), [sweep]);
-
   useEffect(() => {
-    if (tab === "heatmap" && axisNames.length !== 2) setTab("table");
-  }, [tab, axisNames.length]);
-
-  const suggestion = useMemo(() => {
-    if (!sweep || sweep.status !== "done") return null;
-    return buildSweepSuggestion({
-      axes: sweep.axes,
-      runs: sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe })),
+    if (!group) return;
+    Promise.all(group.launches.map((l) =>
+      fetch(`/api/strategy/backtest-group/${groupId}/launch/${l.id}`).then((r) => (r.ok ? r.json() : null)),
+    )).then((details) => {
+      const rows: AllRunsRow[] = [];
+      for (const d of details) {
+        if (!d) continue;
+        for (const r of d.runs ?? []) {
+          rows.push({
+            id: r.id,
+            launch_id: d.id,
+            launch_label: d.label,
+            launch_mode: d.mode,
+            status: r.status,
+            params: r.params,
+            final_equity: r.final_equity,
+            sharpe: r.sharpe,
+            win_rate: r.win_rate,
+            profit_factor: r.profit_factor,
+            trade_count: r.trade_count,
+            max_drawdown_pct: r.max_drawdown_pct,
+          });
+        }
+      }
+      setAllRuns(rows);
     });
-  }, [sweep]);
+  }, [group, groupId]);
 
-  async function handleRefine(newAxes: Record<string, number[]>, rationale: string) {
-    if (!sweep) return;
-    setRefining(true);
-    setRefineError(null);
+  const best = useMemo<BestSoFarRun | null>(() => {
+    let bestRow: AllRunsRow | null = null;
+    for (const r of allRuns) {
+      if (r.sharpe == null) continue;
+      if (!bestRow || (bestRow.sharpe ?? -Infinity) < r.sharpe) bestRow = r;
+    }
+    if (!bestRow) return null;
+    return {
+      run_id: bestRow.id, launch_id: bestRow.launch_id, launch_label: bestRow.launch_label,
+      sharpe: bestRow.sharpe, final_equity: bestRow.final_equity, params: bestRow.params,
+    };
+  }, [allRuns]);
+
+  async function submitLaunch(v: BacktestLaunchFormValues) {
+    if (!group) return;
+    setPending(true);
     try {
-      const r = await fetch(`/api/strategy/backtest-group/${groupId}/refine`, {
+      const r = await fetch(`/api/strategy/backtest-group/${groupId}/launch`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ axes: newAxes, rationale }),
+        body: JSON.stringify({
+          mode: v.mode,
+          label: undefined,
+          axes: v.axes,
+          start: v.start, end: v.end,
+          starting_capital: v.starting_capital,
+        }),
       });
-      if (!r.ok) {
-        const body = (await r.json().catch(() => ({ error: `HTTP ${r.status}` }))) as { error?: string };
-        setRefineError(body.error ?? `Refine failed (HTTP ${r.status}).`);
-        return;
-      }
-      const body = (await r.json()) as { id: string };
-      router.push(`/strategy/${strategyId}/backtest/${body.id}`);
-    } catch (e: unknown) {
-      setRefineError(e instanceof Error ? e.message : "Refine failed.");
+      if (!r.ok) { setPending(false); return; }
+      const body = (await r.json()) as { id: string; runs: SweepCell[] };
+      router.push(`/strategy/${strategyId}/backtest/${groupId}/launch/${body.id}`);
+      void runBacktestLaunch(groupId, body.id, body.runs, {
+        symbol: group.symbol, start: v.start, end: v.end, strategy: group.strategy_id, starting_capital: v.starting_capital,
+      }, () => {});
     } finally {
-      setRefining(false);
+      setPending(false);
     }
   }
 
-  const progressRows: BacktestGroupProgressRow[] = useMemo(() => {
-    if (!sweep) return [];
-    return sweep.runs.map((r) => ({ params: r.params, status: r.status === "done" ? "done" : r.status === "error" ? "error" : r.status === "running" ? "running" : "pending" }));
-  }, [sweep]);
+  if (!group) return <section style={{ padding: 32 }}>Loading…</section>;
 
   return (
     <section style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 24px 48px", color: "var(--text)" }}>
-      <nav style={{ display: "flex", justifyContent: "space-between", padding: "8px 0" }}>
-        <Link href={`/strategy/${strategyId}/backtest`} style={{ fontSize: 12, color: "var(--text-muted)", textDecoration: "none" }}>← backtests</Link>
-      </nav>
-      <header style={{ padding: "20px 0 24px", borderBottom: "1px solid var(--border)", marginBottom: 24 }}>
-        <div className="label">Strategy · Backtest · {groupId.slice(0, 8)}</div>
-        <h1 style={{ fontSize: 28, fontWeight: 300, letterSpacing: "-0.02em", margin: "8px 0 0" }}>
-          {sweep ? `${sweep.symbol} · ${sweep.start.slice(0, 10)} → ${sweep.end.slice(0, 10)}` : "Loading…"}
-        </h1>
-        {sweep && (
-          <p style={{ fontSize: 13, color: "var(--text-subtle)", margin: "10px 0 0" }}>
-            Status: {sweep.status} · {sweep.completed_count}/{sweep.total_count} complete
-            {sweep.parent && <> · parent: <Link href={`/strategy/${strategyId}/backtest/${sweep.parent.id}`} style={{ color: "var(--text-muted)" }}>{sweep.parent.id.slice(0, 8)}</Link></>}
-          </p>
-        )}
-      </header>
+      <GroupContextHeader name={group.name} description={group.description}
+        strategyId={group.strategy_id} symbol={group.symbol}
+        datasetLabel={group.dataset_id ? group.dataset_id : null} />
 
-      {sweep && sweep.rationale && sweep.parent && (
-        <div className="card" style={{ background: "var(--warning-bg)", border: "1px solid var(--warning)", padding: "14px 18px", marginBottom: 20 }}>
-          <div className="label" style={{ color: "var(--warning)", marginBottom: 6 }}>Refined from parent</div>
-          <div style={{ fontSize: 13 }}>{sweep.rationale}</div>
+      <BestSoFarStrip best={best} strategyId={strategyId} groupId={groupId} />
+
+      <div style={{ display: "flex", gap: 6, marginBottom: 18 }}>
+        {(["launches", "runs", "charts"] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)} className="pill"
+            style={{ background: tab === t ? "var(--text)" : "var(--section-bg)", color: tab === t ? "var(--bg)" : "var(--text-subtle)", border: "1px solid var(--border)", cursor: "pointer" }}>
+            {t === "launches" ? "Launches" : t === "runs" ? "All runs" : "Charts"}
+          </button>
+        ))}
+        <button onClick={() => setLauncherOpen((o) => !o)} className="pill"
+          style={{ marginLeft: "auto", background: "var(--text)", color: "var(--bg)", border: "1px solid var(--border)", cursor: "pointer" }}>
+          {launcherOpen ? "Close" : "+ New launch"}
+        </button>
+      </div>
+
+      {launcherOpen && (
+        <div style={{ marginBottom: 24 }}>
+          <BacktestLaunchForm onSubmit={submitLaunch} pending={pending}
+            locked={{ strategy: group.strategy_id, symbol: group.symbol }} />
         </div>
       )}
 
-      {sweep && sweep.status === "done" && sweep.mode === "single" && sweep.runs.length === 1 && (() => {
-        const r = sweep.runs[0];
-        const verdict = buildVerdict({
-          starting_capital: sweep.starting_capital,
-          final_equity: r.final_equity ?? sweep.starting_capital,
-          trades: [],
-          params: (r.params as unknown as VerdictParams) ?? { max_holding_bars: 30, divergence_lookback: 8, slope_n: 20 },
-        });
-        return (
-          <div style={{ marginBottom: 20 }}>
-            <VerdictCard verdict={verdict} onRerun={undefined} />
-          </div>
-        );
-      })()}
-
-      {sweep && (sweep.status === "queued" || sweep.status === "running") && (
-        <div style={{ marginBottom: 20 }}>
-          <BacktestGroupProgressGrid axes={sweep.axes} rows={progressRows} />
-        </div>
+      {tab === "launches" && (
+        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+          {group.launches.length === 0 ? (
+            <li style={{ color: "var(--text-muted)", fontSize: 13 }}>No launches yet.</li>
+          ) : group.launches.map((l) => (
+            <li key={l.id}>
+              <Link href={`/strategy/${strategyId}/backtest/${groupId}/launch/${l.id}`}
+                style={{ display: "grid", gridTemplateColumns: "1fr 80px 100px 120px 110px", gap: 12, alignItems: "center", padding: "10px 12px", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 4, color: "var(--text)", textDecoration: "none", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
+                <span>{l.label ?? <span style={{ color: "var(--text-muted)" }}>(unlabeled)</span>}</span>
+                <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".08em", color: "var(--text-subtle)" }}>{l.mode}</span>
+                <span style={{ color: "var(--text-subtle)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{l.completed_count}/{l.total_count} {l.status}</span>
+                <span style={{ color: "var(--text-subtle)", fontSize: 12 }}>{new Date(l.start).toLocaleDateString()} → {new Date(l.end).toLocaleDateString()}</span>
+                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{new Date(l.created_at).toLocaleString()}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
 
-      {sweep && sweep.status === "done" && sweep.mode === "set" && suggestion && (
-        <div style={{ marginBottom: 20 }}>
-          <BacktestGroupRefineCard suggestion={suggestion} onRefine={handleRefine} pending={refining} />
-        </div>
-      )}
+      {tab === "runs" && <AllRunsTable rows={allRuns} strategyId={strategyId} groupId={groupId} />}
 
-      {refineError && (
-        <div style={{ marginBottom: 20, color: "var(--negative)", fontSize: 13 }}>
-          {refineError}
+      {tab === "charts" && (
+        <div style={{ color: "var(--text-muted)", fontSize: 13, padding: "16px 0" }}>
+          Charts (group-level Scatter, Heatmap when launches share 2 axes) — see follow-up.
         </div>
-      )}
-
-      {sweep && (
-        <>
-          <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-            {([["table", "Table"], ["heatmap", "Heatmap"], ["scatter", "Scatter"]] as Array<[Tab, string]>).map(([k, label]) => {
-              const disabled = k === "heatmap" && axisNames.length !== 2;
-              const selected = tab === k;
-              return (
-                <button
-                  key={k}
-                  onClick={() => !disabled && setTab(k)}
-                  disabled={disabled}
-                  className="pill"
-                  style={{ background: selected ? "var(--text)" : "var(--section-bg)", color: selected ? "var(--bg)" : disabled ? "var(--text-muted)" : "var(--text-subtle)", border: "1px solid var(--border)", cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.5 : 1 }}
-                >
-                  {label}{disabled && " (N=2 only)"}
-                </button>
-              );
-            })}
-          </div>
-          {tab === "table" && <BacktestRunsTable runs={sweep.runs.map((r) => ({ id: r.id, params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, win_rate: r.win_rate, profit_factor: r.profit_factor, trade_count: r.trade_count }))} axisNames={axisNames} strategyId={strategyId} groupId={groupId} />}
-          {tab === "heatmap" && <BacktestGroupHeatmap axes={sweep.axes} runs={sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, profit_factor: r.profit_factor }))} />}
-          {tab === "scatter" && <BacktestGroupScatter axisNames={axisNames} runs={sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, profit_factor: r.profit_factor, trade_count: r.trade_count }))} />}
-        </>
       )}
     </section>
   );
