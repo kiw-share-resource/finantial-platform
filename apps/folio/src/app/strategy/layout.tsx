@@ -3,6 +3,7 @@ import { Nav } from "@/components/ui/nav"
 
 const STRATEGY_LINKS = [
   { href: "/strategy", label: "Strategies", exact: true },
+  { href: "/admin/datasets", label: "Datasets" },
 ]
 
 // Strategy area uses the full viewport width — trading charts and order-flow
