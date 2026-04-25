@@ -4,12 +4,14 @@ import Link from "next/link";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { SweepProgressGrid, type SweepProgressRow } from "@/components/strategy/sweep/SweepProgressGrid";
-import { SweepTable } from "@/components/strategy/sweep/SweepTable";
-import { SweepHeatmap } from "@/components/strategy/sweep/SweepHeatmap";
-import { SweepScatter } from "@/components/strategy/sweep/SweepScatter";
-import { SweepRefineCard } from "@/components/strategy/sweep/SweepRefineCard";
+import { BacktestGroupProgressGrid, type SweepProgressRow } from "@/components/strategy/backtest-group/BacktestGroupProgressGrid";
+import { BacktestRunsTable } from "@/components/strategy/backtest-group/BacktestRunsTable";
+import { BacktestGroupHeatmap } from "@/components/strategy/backtest-group/BacktestGroupHeatmap";
+import { BacktestGroupScatter } from "@/components/strategy/backtest-group/BacktestGroupScatter";
+import { BacktestGroupRefineCard } from "@/components/strategy/backtest-group/BacktestGroupRefineCard";
 import { buildSweepSuggestion } from "@/lib/build-sweep-suggestion";
+import { VerdictCard } from "@/components/strategy/backtest/VerdictCard";
+import { buildVerdict, type VerdictParams } from "@/lib/build-verdict";
 
 interface SweepRun {
   id: string;
@@ -33,6 +35,7 @@ interface SweepDetail {
   starting_capital: string;
   axes: Record<string, number[]>;
   status: string;
+  mode: 'single' | 'set';
   completed_count: number;
   total_count: number;
   parent: { id: string; label: string | null } | null;
@@ -43,8 +46,8 @@ interface SweepDetail {
 
 type Tab = "table" | "heatmap" | "scatter";
 
-export default function SweepDetailPage(props: { params: Promise<{ strategyId: string; id: string }> }) {
-  const { strategyId, id } = use(props.params);
+export default function BacktestGroupDetailPage(props: { params: Promise<{ strategyId: string; groupId: string }> }) {
+  const { strategyId, groupId } = use(props.params);
   const router = useRouter();
   const [sweep, setSweep] = useState<SweepDetail | null>(null);
   const [tab, setTab] = useState<Tab>("table");
@@ -57,7 +60,7 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const r = await fetch(`/api/strategy/sweep/${id}`);
+      const r = await fetch(`/api/strategy/backtest-group/${groupId}`);
       if (!r.ok || cancelled) return;
       const body = (await r.json()) as SweepDetail;
       if (!cancelled) setSweep(body);
@@ -68,7 +71,7 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
       if (s === "queued" || s === "running") load();
     }, 2000);
     return () => { cancelled = true; clearInterval(t); };
-  }, [id]);
+  }, [groupId]);
 
   const axisNames = useMemo(() => (sweep ? Object.keys(sweep.axes) : []), [sweep]);
 
@@ -89,7 +92,7 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
     setRefining(true);
     setRefineError(null);
     try {
-      const r = await fetch(`/api/strategy/sweep/${sweep.id}/refine`, {
+      const r = await fetch(`/api/strategy/backtest-group/${groupId}/refine`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ axes: newAxes, rationale }),
@@ -100,7 +103,7 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
         return;
       }
       const body = (await r.json()) as { id: string };
-      router.push(`/strategy/${strategyId}/sweep/${body.id}`);
+      router.push(`/strategy/${strategyId}/backtest/${body.id}`);
     } catch (e: unknown) {
       setRefineError(e instanceof Error ? e.message : "Refine failed.");
     } finally {
@@ -116,17 +119,17 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
   return (
     <section style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 24px 48px", color: "var(--text)" }}>
       <nav style={{ display: "flex", justifyContent: "space-between", padding: "8px 0" }}>
-        <Link href={`/strategy/${strategyId}/sweep`} style={{ fontSize: 12, color: "var(--text-muted)", textDecoration: "none" }}>← sweeps</Link>
+        <Link href={`/strategy/${strategyId}/backtest`} style={{ fontSize: 12, color: "var(--text-muted)", textDecoration: "none" }}>← backtests</Link>
       </nav>
       <header style={{ padding: "20px 0 24px", borderBottom: "1px solid var(--border)", marginBottom: 24 }}>
-        <div className="label">Strategy · Sweep · {id.slice(0, 8)}</div>
+        <div className="label">Strategy · Backtest · {groupId.slice(0, 8)}</div>
         <h1 style={{ fontSize: 28, fontWeight: 300, letterSpacing: "-0.02em", margin: "8px 0 0" }}>
           {sweep ? `${sweep.symbol} · ${sweep.start.slice(0, 10)} → ${sweep.end.slice(0, 10)}` : "Loading…"}
         </h1>
         {sweep && (
           <p style={{ fontSize: 13, color: "var(--text-subtle)", margin: "10px 0 0" }}>
             Status: {sweep.status} · {sweep.completed_count}/{sweep.total_count} complete
-            {sweep.parent && <> · parent: <Link href={`/strategy/${strategyId}/sweep/${sweep.parent.id}`} style={{ color: "var(--text-muted)" }}>{sweep.parent.id.slice(0, 8)}</Link></>}
+            {sweep.parent && <> · parent: <Link href={`/strategy/${strategyId}/backtest/${sweep.parent.id}`} style={{ color: "var(--text-muted)" }}>{sweep.parent.id.slice(0, 8)}</Link></>}
           </p>
         )}
       </header>
@@ -138,15 +141,30 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
         </div>
       )}
 
+      {sweep && sweep.status === "done" && sweep.mode === "single" && sweep.runs.length === 1 && (() => {
+        const r = sweep.runs[0];
+        const verdict = buildVerdict({
+          starting_capital: sweep.starting_capital,
+          final_equity: r.final_equity ?? sweep.starting_capital,
+          trades: [],
+          params: (r.params as unknown as VerdictParams) ?? { max_holding_bars: 30, divergence_lookback: 8, slope_n: 20 },
+        });
+        return (
+          <div style={{ marginBottom: 20 }}>
+            <VerdictCard verdict={verdict} onRerun={undefined} />
+          </div>
+        );
+      })()}
+
       {sweep && (sweep.status === "queued" || sweep.status === "running") && (
         <div style={{ marginBottom: 20 }}>
-          <SweepProgressGrid axes={sweep.axes} rows={progressRows} />
+          <BacktestGroupProgressGrid axes={sweep.axes} rows={progressRows} />
         </div>
       )}
 
-      {sweep && sweep.status === "done" && suggestion && (
+      {sweep && sweep.status === "done" && sweep.mode === "set" && suggestion && (
         <div style={{ marginBottom: 20 }}>
-          <SweepRefineCard suggestion={suggestion} onRefine={handleRefine} pending={refining} />
+          <BacktestGroupRefineCard suggestion={suggestion} onRefine={handleRefine} pending={refining} />
         </div>
       )}
 
@@ -175,9 +193,9 @@ export default function SweepDetailPage(props: { params: Promise<{ strategyId: s
               );
             })}
           </div>
-          {tab === "table" && <SweepTable runs={sweep.runs.map((r) => ({ id: r.id, params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, win_rate: r.win_rate, profit_factor: r.profit_factor, trade_count: r.trade_count }))} axisNames={axisNames} strategyId={strategyId} />}
-          {tab === "heatmap" && <SweepHeatmap axes={sweep.axes} runs={sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, profit_factor: r.profit_factor }))} />}
-          {tab === "scatter" && <SweepScatter axisNames={axisNames} runs={sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, profit_factor: r.profit_factor, trade_count: r.trade_count }))} />}
+          {tab === "table" && <BacktestRunsTable runs={sweep.runs.map((r) => ({ id: r.id, params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, win_rate: r.win_rate, profit_factor: r.profit_factor, trade_count: r.trade_count }))} axisNames={axisNames} strategyId={strategyId} groupId={groupId} />}
+          {tab === "heatmap" && <BacktestGroupHeatmap axes={sweep.axes} runs={sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, profit_factor: r.profit_factor }))} />}
+          {tab === "scatter" && <BacktestGroupScatter axisNames={axisNames} runs={sweep.runs.map((r) => ({ params: r.params, sharpe: r.sharpe, final_equity: r.final_equity, profit_factor: r.profit_factor, trade_count: r.trade_count }))} />}
         </>
       )}
     </section>
