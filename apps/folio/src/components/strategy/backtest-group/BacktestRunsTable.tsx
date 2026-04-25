@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-export interface SweepTableRun {
+export interface BacktestRunsTableRun {
   id: string;
   params: Record<string, number>;
   sharpe: number | null;
@@ -13,15 +13,15 @@ export interface SweepTableRun {
   trade_count: number | null;
 }
 
-export interface SweepTableProps {
-  runs: SweepTableRun[];
+export interface BacktestRunsTableProps {
+  runs: BacktestRunsTableRun[];
   axisNames: string[];
   strategyId: string;
 }
 
 type SortKey = "sharpe" | "final_equity" | "win_rate" | "profit_factor" | "trade_count";
 
-function paretoIndices(runs: SweepTableRun[]): Set<number> {
+function paretoIndices(runs: BacktestRunsTableRun[]): Set<number> {
   const points = runs.map((r, i) => ({
     i,
     s: r.sharpe ?? -Infinity,
@@ -35,7 +35,7 @@ function paretoIndices(runs: SweepTableRun[]): Set<number> {
   return out;
 }
 
-export function SweepTable({ runs, axisNames, strategyId }: SweepTableProps) {
+export function BacktestRunsTable({ runs, axisNames, strategyId }: BacktestRunsTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>("sharpe");
   const [desc, setDesc] = useState(true);
 

@@ -2,13 +2,13 @@
 
 import type { SweepSuggestion } from "@/lib/build-sweep-suggestion";
 
-export interface SweepRefineCardProps {
+export interface BacktestGroupRefineCardProps {
   suggestion: SweepSuggestion;
   onRefine: (newAxes: Record<string, number[]>, rationale: string) => void;
   pending?: boolean;
 }
 
-export function SweepRefineCard({ suggestion, onRefine, pending = false }: SweepRefineCardProps) {
+export function BacktestGroupRefineCard({ suggestion, onRefine, pending = false }: BacktestGroupRefineCardProps) {
   const canRefine = suggestion.kind !== "no_suggestion" && suggestion.kind !== "no_response" && suggestion.newAxes !== null;
 
   return (

@@ -29,6 +29,15 @@ interface DatasetDetail {
     missing_dates: string[];
     missing_dates_truncated: boolean;
   };
+  backtest_groups: Array<{
+    id: string;
+    label: string | null;
+    status: string;
+    mode: "single" | "set";
+    total_count: number;
+    completed_count: number;
+    created_at: string;
+  }>;
 }
 
 export default function DatasetDetailPage(props: { params: Promise<{ id: string }> }) {
@@ -101,7 +110,7 @@ export default function DatasetDetailPage(props: { params: Promise<{ id: string 
           pending={verifying}
         />
         <DatasetMissingDaysList dates={ds.live_coverage.missing_dates} truncated={ds.live_coverage.missing_dates_truncated} />
-        <DatasetUsage datasetId={id} />
+        <DatasetUsage groups={ds.backtest_groups} />
       </div>
     </section>
   );

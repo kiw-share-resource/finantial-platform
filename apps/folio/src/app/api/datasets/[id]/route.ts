@@ -29,6 +29,13 @@ export async function GET(
 
   const ds = await db.dataset.findFirst({
     where: { id, userId: session.user.id },
+    include: {
+      backtestGroups: {
+        select: { id: true, label: true, status: true, mode: true, totalCount: true, completedCount: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      },
+    },
   });
   if (!ds) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -50,6 +57,15 @@ export async function GET(
     gap_count: ds.gapCount,
     created_at: ds.createdAt.toISOString(),
     updated_at: ds.updatedAt.toISOString(),
+    backtest_groups: ds.backtestGroups.map((g) => ({
+      id: g.id,
+      label: g.label,
+      status: g.status,
+      mode: g.mode,
+      total_count: g.totalCount,
+      completed_count: g.completedCount,
+      created_at: g.createdAt.toISOString(),
+    })),
     live_coverage: {
       total_days: cov.totalDays,
       present_days: cov.presentDays,
