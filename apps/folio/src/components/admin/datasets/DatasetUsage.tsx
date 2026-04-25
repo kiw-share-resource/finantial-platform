@@ -4,11 +4,10 @@ import Link from "next/link";
 
 interface UsageGroup {
   id: string;
-  label: string | null;
-  status: string;
-  mode: "single" | "set";
-  total_count: number;
-  completed_count: number;
+  name: string;
+  strategy_id: string;
+  launch_count: number;
+  last_activity: string;
   created_at: string;
 }
 
@@ -28,20 +27,16 @@ export function DatasetUsage({ groups, strategyId = "order-flow" }: DatasetUsage
   }
   return (
     <section className="card" style={{ padding: 16 }}>
-      <div className="label" style={{ marginBottom: 12 }}>Usage · {groups.length} backtest group{groups.length === 1 ? "" : "s"}</div>
+      <div className="label" style={{ marginBottom: 12 }}>Usage · {groups.length} group{groups.length === 1 ? "" : "s"}</div>
       <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
         {groups.map((g) => (
           <li key={g.id}>
             <Link href={`/strategy/${strategyId}/backtest/${g.id}`}
-              style={{ display: "grid", gridTemplateColumns: "1fr 80px 100px 90px", gap: 12, alignItems: "center", padding: "8px 12px", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 4, color: "var(--text)", textDecoration: "none", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
-              <span>{g.label ?? <span style={{ color: "var(--text-muted)" }}>(unlabeled)</span>}</span>
-              <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: ".08em", color: "var(--text-subtle)" }}>{g.mode}</span>
-              <span style={{ color: "var(--text-subtle)", fontSize: 12, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                {g.completed_count}/{g.total_count} {g.status}
-              </span>
-              <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
-                {new Date(g.created_at).toLocaleDateString()}
-              </span>
+              style={{ display: "grid", gridTemplateColumns: "1fr 130px 110px 90px", gap: 12, alignItems: "center", padding: "8px 12px", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 4, color: "var(--text)", textDecoration: "none", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
+              <span>{g.name}</span>
+              <span style={{ color: "var(--text-subtle)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>{g.strategy_id}</span>
+              <span style={{ color: "var(--text-subtle)" }}>{g.launch_count} launch{g.launch_count === 1 ? "" : "es"}</span>
+              <span style={{ color: "var(--text-muted)", fontSize: 11 }}>{new Date(g.last_activity).toLocaleDateString()}</span>
             </Link>
           </li>
         ))}

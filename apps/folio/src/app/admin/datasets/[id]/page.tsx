@@ -31,11 +31,10 @@ interface DatasetDetail {
   };
   backtest_groups: Array<{
     id: string;
-    label: string | null;
-    status: string;
-    mode: "single" | "set";
-    total_count: number;
-    completed_count: number;
+    name: string;
+    strategy_id: string;
+    launch_count: number;
+    last_activity: string;
     created_at: string;
   }>;
 }

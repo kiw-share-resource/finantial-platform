@@ -31,7 +31,12 @@ export async function GET(
     where: { id, userId: session.user.id },
     include: {
       backtestGroups: {
-        select: { id: true, label: true, status: true, mode: true, totalCount: true, completedCount: true, createdAt: true },
+        select: {
+          id: true, name: true, strategyId: true,
+          _count: { select: { launches: true } },
+          launches: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
+          createdAt: true,
+        },
         orderBy: { createdAt: "desc" },
         take: 50,
       },
@@ -59,11 +64,10 @@ export async function GET(
     updated_at: ds.updatedAt.toISOString(),
     backtest_groups: ds.backtestGroups.map((g) => ({
       id: g.id,
-      label: g.label,
-      status: g.status,
-      mode: g.mode,
-      total_count: g.totalCount,
-      completed_count: g.completedCount,
+      name: g.name,
+      strategy_id: g.strategyId,
+      launch_count: g._count.launches,
+      last_activity: (g.launches[0]?.createdAt ?? g.createdAt).toISOString(),
       created_at: g.createdAt.toISOString(),
     })),
     live_coverage: {
