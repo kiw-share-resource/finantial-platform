@@ -91,7 +91,7 @@ Header: New backtest group
 
 Symbol  [ BTCUSDT ]
 Strategy [ divergence_v1 ▼ ]
-Window  [ 2025-04-25 ]  →  [ 2026-04-23 ]
+Window   [ Preset: Last 30 days ▼ ]   or  [ 2025-04-25 ] → [ 2026-04-23 ]
 Capital [ 10,000 ]
 
 Params:
@@ -105,6 +105,21 @@ Params:
 Total cells: 3 × 1 = 3  · est. ~8s at concurrency=4
 [Launch]
 ```
+
+**Window picker.** A dropdown of admin-curated presets plus a "Custom…" option that reveals the two date-pickers. Presets live in a code-defined registry `apps/folio/src/lib/backtest-windows.ts` with entries of the form `{ key, label, resolve: () => { start: Date, end: Date } }`. Initial presets (evaluated lazily at submit time against the current clock):
+
+| Key | Label | Resolves to |
+|---|---|---|
+| `last-7d` | Last 7 days | `[now - 7d, now]` |
+| `last-30d` | Last 30 days | `[now - 30d, now]` |
+| `last-90d` | Last 90 days | `[now - 90d, now]` |
+| `ytd` | Year to date | `[Jan 1 current year, now]` |
+| `last-12m` | Last 12 months | `[now - 365d, now]` |
+| `all-available` | All available data | `[earliest ingested day, now]` |
+| `2026-q1` | 2026 Q1 | `[2026-01-01, 2026-03-31]` |
+| `2025-full` | 2025 (full year) | `[2025-01-01, 2025-12-31]` |
+
+Selecting a preset populates the two date fields (still visible + editable) with the resolved range; switching to Custom just unlocks them for free edit. Presets are declarative — no runtime admin UI to manage them; new presets land via code changes to the registry.
 
 In Single mode, each param has one numeric input; the form sends `axes = { param: [value] }` for each.
 
