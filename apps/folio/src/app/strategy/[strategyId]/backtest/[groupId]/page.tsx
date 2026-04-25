@@ -4,7 +4,7 @@ import Link from "next/link";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { BacktestGroupProgressGrid, type SweepProgressRow } from "@/components/strategy/backtest-group/BacktestGroupProgressGrid";
+import { BacktestGroupProgressGrid, type BacktestGroupProgressRow } from "@/components/strategy/backtest-group/BacktestGroupProgressGrid";
 import { BacktestRunsTable } from "@/components/strategy/backtest-group/BacktestRunsTable";
 import { BacktestGroupHeatmap } from "@/components/strategy/backtest-group/BacktestGroupHeatmap";
 import { BacktestGroupScatter } from "@/components/strategy/backtest-group/BacktestGroupScatter";
@@ -111,7 +111,7 @@ export default function BacktestGroupDetailPage(props: { params: Promise<{ strat
     }
   }
 
-  const progressRows: SweepProgressRow[] = useMemo(() => {
+  const progressRows: BacktestGroupProgressRow[] = useMemo(() => {
     if (!sweep) return [];
     return sweep.runs.map((r) => ({ params: r.params, status: r.status === "done" ? "done" : r.status === "error" ? "error" : r.status === "running" ? "running" : "pending" }));
   }, [sweep]);
