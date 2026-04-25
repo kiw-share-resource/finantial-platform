@@ -41,8 +41,8 @@ interface BacktestDetail {
   equity: EquityPoint[]
 }
 
-export default function BacktestDetailPage(props: { params: Promise<{ strategyId: string; groupId: string; runId: string }> }) {
-  const { strategyId, groupId, runId } = use(props.params)
+export default function BacktestDetailPage(props: { params: Promise<{ strategyId: string; groupId: string; launchId: string; runId: string }> }) {
+  const { strategyId, groupId, launchId, runId } = use(props.params)
   const router = useRouter()
   const [run, setRun] = useState<BacktestDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -151,7 +151,7 @@ export default function BacktestDetailPage(props: { params: Promise<{ strategyId
   return (
     <section style={{ maxWidth: 1100, margin: '0 auto', padding: '28px 24px 48px', color: 'var(--text)' }}>
       <nav style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-        <Link href={`/strategy/${strategyId}/backtest/${groupId}`} style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← group</Link>
+        <Link href={`/strategy/${strategyId}/backtest/${groupId}/launch/${launchId}`} style={{ fontSize: 12, color: 'var(--text-muted)', textDecoration: 'none' }}>← launch</Link>
       </nav>
       <header style={{ padding: '20px 0 24px', borderBottom: '1px solid var(--border)', marginBottom: 24 }}>
         <div className="label">Strategy · Backtest · {runId.slice(0, 8)}</div>
