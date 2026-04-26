@@ -47,3 +47,8 @@ export interface FeatureSnapshot {
   current: FeatureCurrent;
   history: Record<string, string[]>; // up to 30 values per feature
 }
+
+export interface StorageStatus {
+  healthy: boolean;
+  backend: string;
+}

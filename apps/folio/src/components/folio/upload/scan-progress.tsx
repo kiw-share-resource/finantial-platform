@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 interface ScanProgressProps {
+  step?: number
   modelName: string
   fileName: string
   progress?: number // 0–100; if omitted, indeterminate

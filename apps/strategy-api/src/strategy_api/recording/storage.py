@@ -20,6 +20,7 @@ class StorageBackend(Protocol):
     async def get(self, path: str) -> bytes: ...
     async def list(self, prefix: str) -> list[str]: ...
     async def delete(self, path: str) -> None: ...
+    async def health(self) -> bool: ...
 
 
 class LocalFsBackend:
@@ -67,6 +68,11 @@ class LocalFsBackend:
             else:
                 raise FileNotFoundError(p)
         await asyncio.to_thread(_rm)
+
+    async def health(self) -> bool:
+        def _check() -> bool:
+            return self._root.exists() and self._root.is_dir()
+        return await asyncio.to_thread(_check)
 
 
 try:
@@ -162,3 +168,11 @@ class MinioBackend:
         bucket, key = self._split(path)
         async with self._client_ctx() as client:
             await client.delete_object(Bucket=bucket, Key=key)
+
+    async def health(self) -> bool:
+        try:
+            async with self._client_ctx() as client:
+                await client.list_buckets()
+            return True
+        except Exception:  # noqa: BLE001
+            return False

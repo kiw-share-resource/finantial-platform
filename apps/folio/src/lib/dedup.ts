@@ -68,9 +68,9 @@ export function dedupTransactions(
   })
 }
 
-export function dedupHoldings(
-  incoming: { ticker: string; [key: string]: unknown }[],
-  existing: { assetSymbol: string; [key: string]: unknown }[]
+export function dedupHoldings<T extends { ticker: string }>(
+  incoming: T[],
+  existing: { assetSymbol: string }[]
 ): { ticker: string; isUpdate: boolean }[] {
   const existingTickers = new Set(existing.map((h) => h.assetSymbol))
   return incoming.map((item) => ({

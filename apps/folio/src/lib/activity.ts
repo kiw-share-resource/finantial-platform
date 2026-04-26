@@ -1,4 +1,5 @@
 import { db } from './db'
+import { Prisma } from '@folio/db'
 
 export type ActivityAction =
   | 'account.created'
@@ -21,7 +22,7 @@ export async function logActivity(
       userId,
       action,
       description,
-      metadata: metadata ?? undefined,
+      metadata: (metadata ?? undefined) as Prisma.InputJsonValue | undefined,
     },
   })
 }

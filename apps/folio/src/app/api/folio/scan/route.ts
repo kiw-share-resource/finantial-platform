@@ -194,6 +194,8 @@ Only return valid JSON. No markdown, no explanation.`
         fingerprint: t.fingerprint,
       }))
       txResults = dedupTransactions(transactions, existingNormalized, accountId)
+        .filter((r) => r.status === 'new')
+        .map((r) => ({ item: r.item, status: 'new' as const }))
     }
 
     // Dedup holdings
@@ -260,6 +262,8 @@ Only return valid JSON. No markdown, no explanation.`
     }))
 
     results = dedupTransactions(transactions, existingNormalized, accountId)
+        .filter((r) => r.status === 'new')
+        .map((r) => ({ item: r.item, status: 'new' as const }))
   }
 
   return NextResponse.json({

@@ -47,6 +47,7 @@ interface Account {
   creditLimit: number | null
   dueDate: string | null
   minPayment: number | null
+  initialSetupAt: string | null
   createdAt: string
   platform: Platform
   transactions: Transaction[]

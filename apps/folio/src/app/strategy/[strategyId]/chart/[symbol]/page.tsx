@@ -13,7 +13,7 @@ import { ReplayForm } from '@/components/strategy/ReplayForm'
 import { computePriceRange } from '@/components/strategy/priceRange'
 import { aggregateByInterval } from '@/components/strategy/aggregateInterval'
 import { FeatureInspectorPanel } from '@/components/strategy/FeatureInspectorPanel'
-import type { FPCandle, FeatureSnapshot, WSMessage } from '@/components/strategy/types'
+import type { FPCandle, FeatureSnapshot, StorageStatus, WSMessage } from '@/components/strategy/types'
 
 type Interval = '1m' | '5m' | '15m' | '30m'
 
@@ -97,6 +97,19 @@ export default function StrategySymbolPage() {
     return () => { cancelled = true }
   }, [])
 
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/strategy/api/storage-status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: StorageStatus | null) => {
+        if (!cancelled) setStorageStatus(data)
+      })
+      .catch(() => {
+        if (!cancelled) setStorageStatus(null)
+      })
+    return () => { cancelled = true }
+  }, [])
+
   const availableSymbols = symbolConfigs?.map((c) => c.symbol) ?? null
   const symbolNotSupported =
     availableSymbols !== null &&
@@ -115,6 +128,7 @@ export default function StrategySymbolPage() {
   const [replayRange, setReplayRange] = useState<{ start: string; end: string } | null>(null)
   const [replayCandles, setReplayCandles] = useState<FPCandle[] | null>(null)
   const [features, setFeatures] = useState<FeatureSnapshot | null>(null)
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null)
   const inReplay = replayRange !== null
   const wsRef = useRef<WebSocket | null>(null)
   const zoomTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -313,6 +327,22 @@ export default function StrategySymbolPage() {
         </h1>
         <p style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--text-subtle)', margin: '10px 0 0', fontWeight: 400 }}>
           {displayCandles.length} {interval} candles · {headerStatus}
+          {storageStatus && (
+            <span style={{ marginLeft: 12 }}>
+              <span style={{
+                display: 'inline-block',
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: storageStatus.healthy ? 'var(--positive)' : 'var(--negative)',
+                marginRight: 5,
+                verticalAlign: 'middle',
+              }} />
+              <span style={{ color: storageStatus.healthy ? 'var(--positive)' : 'var(--negative)', fontSize: 11 }}>
+                {storageStatus.backend === 'none' ? 'no storage' : storageStatus.healthy ? storageStatus.backend : 'storage error'}
+              </span>
+            </span>
+          )}
         </p>
       </header>
 

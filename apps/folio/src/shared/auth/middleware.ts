@@ -10,6 +10,12 @@ const PUBLIC_PATHS = ["/login", "/api/auth", "/api/strategy"]
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl
 
+  // Allow WebSocket upgrades through without auth
+  const upgrade = req.headers.get("upgrade")
+  if (upgrade === "websocket" && pathname.startsWith("/api/strategy")) {
+    return NextResponse.next()
+  }
+
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     return NextResponse.next()
   }

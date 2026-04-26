@@ -30,6 +30,7 @@ from strategy_api.application.candle_aggregator import aggregate
 from strategy_api.application.feature_aggregator import FeatureAggregator
 from strategy_api.domain.candles import FPCandle
 from strategy_api.domain.events import TradeEvent
+from strategy_api.recording.replay import load_trades as _load_trades
 
 logger = logging.getLogger(__name__)
 
@@ -152,50 +153,70 @@ class CandleManager:
         hours: int = 1,
         now_ms: int | None = None,
     ) -> None:
-        """Hydrate the closed-candle buffer from a REST aggTrades fetch.
+        """Hydrate the closed-candle buffer.
 
-        Called once at startup before `run()`. Silently logs and returns
-        on any error — the live stream must still start.
+        Priority:
+        1. MinIO storage (recorded trades) — best for production
+        2. Binance REST aggTrades — fallback when storage is empty/unavailable
 
+        Silently logs and returns on any error — the live stream must still start.
         now_ms is for testing; defaults to wall-clock UTC.
         """
         if hours <= 0:
             return
         if now_ms is None:
             now_ms = int(datetime.now(UTC).timestamp() * 1000)
-        # Floor-align start to the minute so each window is a full interval.
         interval_ms = int(self._interval_s * 1000)
         start_ms = (now_ms - hours * 3600 * 1000) // interval_ms * interval_ms
+        start_dt = datetime.fromtimestamp(start_ms / 1000, tz=UTC)
+        end_dt = datetime.fromtimestamp(now_ms / 1000, tz=UTC)
 
-        try:
-            raw = await rest.get_agg_trades(symbol, start_ms, now_ms)
-        except Exception:  # noqa: BLE001
-            logger.warning("backfill REST call failed; starting with empty buffer", exc_info=True)
+        trades: list[TradeEvent] = []
+
+        # 1. Try MinIO storage first
+        if self._recorder is not None:
+            try:
+                trades = await _load_trades(self._recorder.backend, symbol, start_dt, end_dt)
+                if trades:
+                    logger.info("backfill: loaded %d trades from storage for %s", len(trades), symbol)
+            except Exception:  # noqa: BLE001
+                logger.warning("backfill: storage read failed for %s; trying REST", symbol, exc_info=True)
+
+        # 2. Fall back to Binance REST if storage returned nothing
+        if not trades and rest is not None:
+            try:
+                raw = await rest.get_agg_trades(symbol, start_ms, now_ms)
+                for msg in raw:
+                    try:
+                        trades.append(_parse_rest_agg_trade(msg, symbol))
+                    except (ValueError, KeyError):
+                        continue
+                if trades:
+                    logger.info("backfill: loaded %d trades from REST for %s", len(trades), symbol)
+            except Exception:  # noqa: BLE001
+                logger.warning("backfill: REST call failed for %s; starting with empty buffer", symbol, exc_info=True)
+
+        if not trades:
+            logger.warning("backfill: no trades found for %s", symbol)
             return
 
-        # Group trades into interval-aligned buckets. Keys are the bucket
-        # start (ms), ordered ascending.
+        # Group trades into interval-aligned buckets.
         buckets: dict[int, list[TradeEvent]] = {}
-        for msg in raw:
-            try:
-                event = _parse_rest_agg_trade(msg, symbol)
-            except (ValueError, KeyError):
-                continue
-            t_ms = int(msg["T"])
+        for t in trades:
+            t_ms = int(t.timestamp_ns / 1_000_000)
             bucket_start = t_ms // interval_ms * interval_ms
-            buckets.setdefault(bucket_start, []).append(event)
+            buckets.setdefault(bucket_start, []).append(t)
 
         last_price = self._last_price
         for bucket_start in sorted(buckets):
             bucket_end = bucket_start + interval_ms
-            start_dt = datetime.fromtimestamp(bucket_start / 1000, tz=UTC)
-            end_dt = datetime.fromtimestamp(bucket_end / 1000, tz=UTC)
-            trades = buckets[bucket_start]
-            candle = aggregate(trades, start_dt, end_dt, bucket_size=self._bucket_size, last_known_price=last_price)
+            b_start_dt = datetime.fromtimestamp(bucket_start / 1000, tz=UTC)
+            b_end_dt = datetime.fromtimestamp(bucket_end / 1000, tz=UTC)
+            bucket_trades = buckets[bucket_start]
+            candle = aggregate(bucket_trades, b_start_dt, b_end_dt, bucket_size=self._bucket_size, last_known_price=last_price)
             self._closed.append(candle)
-            if trades:
-                last_price = trades[-1].price
-        # Advance the live interval-start so the forming candle begins at "now".
+            if bucket_trades:
+                last_price = bucket_trades[-1].price
         self._last_price = last_price
         self._interval_start = datetime.fromtimestamp(now_ms / 1000, tz=UTC).replace(microsecond=0)
 
